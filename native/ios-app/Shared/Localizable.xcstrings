@@ -8315,6 +8315,16 @@
         }
       }
     },
+    "Automatic (GitHub first, then Gitee)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（GitHub 优先，回退 Gitee）"
+          }
+        }
+      }
+    },
     "Automatic Unlock": {
       "localizations": {
         "zh-Hans": {
@@ -8383,6 +8393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動會先嘗試 Responses API，位址不支援時改用 Chat Completions。"
+          }
+        }
+      }
+    },
+    "Automatic uses GitHub first and falls back to Gitee when GitHub cannot be read. A manual choice applies to this download only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动模式优先使用 GitHub，GitHub 无法读取时回退到 Gitee。手动选择只对本次下载生效。"
           }
         }
       }
@@ -9425,6 +9445,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在取消登入"
+          }
+        }
+      }
+    },
+    "Cancelling…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在取消…"
           }
         }
       }
@@ -14588,6 +14618,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "下載模型"
+          }
+        }
+      }
+    },
+    "Download Progress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载进度"
+          }
+        }
+      }
+    },
+    "Download Source": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载源"
           }
         }
       }
@@ -21316,6 +21366,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近一天"
+          }
+        }
+      }
+    },
+    "Last Download Source": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次下载来源"
           }
         }
       }
@@ -32913,6 +32973,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Poki 会从 GitHub（不可用时回退到 Gitee）下载此版本的未签名 IPA，并按 SHA256SUMS 校验。随后打开系统分享面板，请在其中选择全能签完成签名安装。"
+          }
+        }
+      }
+    },
+    "Poki downloads this version’s unsigned IPA from the chosen source (automatic: GitHub first, Gitee when GitHub is unavailable) and checks it against SHA256SUMS. The system share sheet then opens: choose 全能签 there to sign and install it. You can cancel at any time; the next try resumes where it stopped.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 会从所选源（自动模式：GitHub 优先，不可用时回退 Gitee）下载此版本的未签名 IPA，并按 SHA256SUMS 校验。随后打开系统分享面板，请在其中选择全能签完成签名安装。下载过程中可随时取消，下次会从已下载的部分继续。"
           }
         }
       }
@@ -45467,6 +45537,16 @@
         }
       }
     },
+    "The downloaded update did not pass its checksum check, so it was discarded. Tap again to download it fresh.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的安装包未通过校验，已删除损坏的文件。请重新下载。"
+          }
+        }
+      }
+    },
     "The first time Poki Runner starts after a restart, iOS asks for your passcode to allow automation. Enter it once. Poki never sees it.": {
       "localizations": {
         "zh-Hans": {
@@ -47292,6 +47372,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "兩次輸入的 PIN 不一致，請再試一次。"
+          }
+        }
+      }
+    },
+    "The update download was cancelled.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新下载已取消。"
+          }
+        }
+      }
+    },
+    "The update download was cancelled. The downloaded part is kept so you can resume next time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新下载已取消。已下载的部分会保留，下次可继续下载。"
           }
         }
       }

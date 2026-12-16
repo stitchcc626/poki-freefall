@@ -86,6 +86,7 @@ final class SelfSigner {
         let build: String
         let ipa_name: String
         let ipa: String
+        let source: String?
     }
 
     /// Prepare a fresh build when the installed profile has this many days left or fewer.
@@ -104,6 +105,11 @@ final class SelfSigner {
     private(set) var releases: [Release] = []
     private(set) var releasesError: String?
     private(set) var loadingReleases = false
+    /// The source the last version-detail download actually came from ("github" or "gitee").
+    private(set) var releaseDownloadSource: String?
+    /// The tag whose version-detail download is running, and whether cancel was just tapped.
+    private(set) var releaseDownloadTag: String?
+    private(set) var cancellingReleaseDownload = false
     private(set) var updateCheckError: String?
     /// What the signer is doing now, for the Setup page.
     private(set) var working: String?
@@ -599,20 +605,37 @@ final class SelfSigner {
     /// Downloads one chosen release's unsigned IPA (a rollback target or another documented
     /// version), checked against that release's SHA256SUMS, for an external signing app such as
     /// 全能签. Works without an Apple Account; nothing is signed or installed here.
-    func fetchReleaseForExternalSigning(_ release: Release) async -> URL? {
+    /// `source` is "auto" (default: GitHub first, Gitee when GitHub cannot be read), "github"
+    /// or "gitee"; a manual choice applies to this download only. Progress (overall bytes and
+    /// percent) is shown through the signer's `working`/`fraction`; cancel stops it at any time.
+    func fetchReleaseForExternalSigning(_ release: Release, source: String = "auto") async -> URL? {
         guard working == nil, installFinish == .idle else { return nil }
+        releaseDownloadSource = nil
+        releaseDownloadTag = release.tag
+        cancellingReleaseDownload = false
+        defer { releaseDownloadTag = nil; cancellingReleaseDownload = false }
         var downloaded: URL?
         await run(AppLocalization.text(LocalizedStringResource("Downloading this version for 全能签"))) {
             let fetched: FetchedUpdate
             do {
-                fetched = try await self.decode(FetchedUpdate.self, ["op": "fetch_release", "tag": release.tag])
+                let data = try await self.call(["op": "fetch_release", "tag": release.tag, "source": source]) { [weak self] progress in
+                    Task { @MainActor in self?.show(progress) }
+                }
+                fetched = try SignerBridge.unwrap(FetchedUpdate.self, from: data)
             } catch {
                 let code = (error as? SignerError)?.code ?? ""
+                if code == "cancelled" {
+                    throw SignerError(message: AppLocalization.text(LocalizedStringResource("The update download was cancelled. The downloaded part is kept so you can resume next time.")), code: code)
+                }
+                if error.localizedDescription.contains("checksum") {
+                    throw SignerError(message: AppLocalization.text(LocalizedStringResource("The downloaded update did not pass its checksum check, so it was discarded. Tap again to download it fresh.")), code: code)
+                }
                 if error.localizedDescription.contains("is not available") {
                     throw SignerError(message: AppLocalization.text(LocalizedStringResource("This version is not available for download. Choose another version.")), code: code)
                 }
                 throw SignerError(message: AppLocalization.text(LocalizedStringResource("Poki couldn’t download this version. Check your internet connection and try again.")), code: code)
             }
+            self.releaseDownloadSource = fetched.source
             let url = URL(fileURLWithPath: fetched.ipa)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw SignerError(message: AppLocalization.text(LocalizedStringResource("Poki couldn’t download the update. Check your internet connection and try again.")), code: "")
@@ -621,6 +644,16 @@ final class SelfSigner {
         }
         guard lastError == nil else { return nil }
         return downloaded
+    }
+
+    /// Stops the version-detail download under way. Its partial files stay on disk so the next
+    /// attempt resumes; the page's buttons become usable again once the downloader lets go.
+    func cancelReleaseDownload() {
+        guard releaseDownloadTag != nil, !cancellingReleaseDownload else { return }
+        cancellingReleaseDownload = true
+        Task { [weak self] in
+            _ = try? await self?.call(["op": "cancel_download"])
+        }
     }
 
     func isNewer(version: String, build: String) -> Bool {

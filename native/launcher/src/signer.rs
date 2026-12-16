@@ -23,7 +23,10 @@ use serde_json::{Value, json};
 use std::{
     net::IpAddr,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 
@@ -49,6 +52,8 @@ struct State {
 
 static STATE: tokio::sync::Mutex<State> = tokio::sync::Mutex::const_new(State { signer: None, pending: None });
 static HOME: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// Set by `cancel_download`; checked by the version-detail download loop between chunks.
+static CANCEL_DOWNLOAD: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug)]
 pub struct Failure {
@@ -296,13 +301,28 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
             })).collect();
             Ok(Value::Array(rows))
         }
-        // One chosen release (a rollback target) downloaded and checked against its own
-        // SHA256SUMS; nothing is signed or installed here.
+        // One chosen release (a rollback or update target) downloaded and checked against its
+        // own SHA256SUMS; nothing is signed or installed here. `source` is "auto" (default:
+        // GitHub first, Gitee when GitHub cannot be read), "github" or "gitee"; a manual
+        // choice applies to this download only. `cancel_download` stops it mid-transfer;
+        // partial files stay for the next attempt to resume.
         "fetch_release" => {
             let tag = str_of(&request, "tag")?;
-            let r = release::by_tag(tag).await?;
-            let (ipa, _signing) = release::fetch(&r, &reporter).await?;
-            Ok(json!({"tag": r.tag, "version": r.version, "build": r.build, "ipa_name": r.ipa_name, "ipa": ipa.to_string_lossy()}))
+            let picked = release::ReleaseSource::parse_pick(request["source"].as_str().unwrap_or("auto")).map_err(|e| fail(e.to_string(), "config"))?;
+            CANCEL_DOWNLOAD.store(false, Ordering::SeqCst);
+            let r = release::by_tag_from(tag, picked).await?;
+            let cancel = || CANCEL_DOWNLOAD.load(Ordering::SeqCst);
+            let (ipa, _signing) = match release::fetch_with(&r, &reporter, &cancel).await {
+                Ok(v) => v,
+                Err(e) if release::is_cancelled(&e) => return Err(fail("The update download was cancelled.", "cancelled")),
+                Err(e) => return Err(e.into()),
+            };
+            Ok(json!({"tag": r.tag, "version": r.version, "build": r.build, "ipa_name": r.ipa_name, "ipa": ipa.to_string_lossy(), "source": r.source}))
+        }
+        // Stops the version-detail download under way; its partial files stay for resume.
+        "cancel_download" => {
+            CANCEL_DOWNLOAD.store(true, Ordering::SeqCst);
+            Ok(json!({"cancelled": true}))
         }
         "udid" => {
             let phone: Phone = serde_json::from_value(request.clone()).map_err(|e| fail(e.to_string(), "config"))?;

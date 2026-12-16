@@ -181,10 +181,12 @@ struct ReleaseDetailPage: View {
     @Environment(AppModel.self) private var model
     let note: VersionNote
     @State private var confirming = false
+    @State private var sourcePick = "auto"
 
     private var signer: SelfSigner { model.signer }
     private var isCurrent: Bool { note.version == signer.installedVersion && note.build == signer.installedBuild }
     private var isNewer: Bool { signer.isNewer(version: note.version, build: note.build) }
+    private var downloadingThis: Bool { signer.releaseDownloadTag == note.tag }
 
     var body: some View {
         List {
@@ -212,13 +214,56 @@ struct ReleaseDetailPage: View {
             }
             if !isCurrent {
                 Section {
+                    Picker("Download Source", selection: $sourcePick) {
+                        Text("Automatic (GitHub first, then Gitee)").tag("auto")
+                        Text(verbatim: "GitHub").tag("github")
+                        Text(verbatim: "Gitee").tag("gitee")
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(signer.working != nil)
+                    if let used = signer.releaseDownloadSource, !downloadingThis {
+                        LabeledContent("Last Download Source") {
+                            Text(verbatim: used.lowercased() == "gitee" ? "Gitee" : "GitHub")
+                        }
+                    }
+                } header: {
+                    Text("Download Source")
+                } footer: {
+                    Text("Automatic uses GitHub first and falls back to Gitee when GitHub cannot be read. A manual choice applies to this download only.")
+                }
+                if downloadingThis {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let fraction = signer.fraction {
+                                ProgressView(value: min(max(fraction, 0), 1))
+                                HStack {
+                                    Text(verbatim: signer.working ?? "")
+                                    Spacer()
+                                    Text(verbatim: String(format: "%.0f%%", fraction * 100))
+                                }
+                                .font(.allo(.footnote))
+                                .monospacedDigit()
+                                .foregroundStyle(Color(.secondaryLabel))
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        Button(role: .destructive) { signer.cancelReleaseDownload() } label: {
+                            SettingsLabel(signer.cancellingReleaseDownload ? "Cancelling…" : "Cancel Download", systemImage: "xmark.circle")
+                        }
+                        .disabled(signer.cancellingReleaseDownload)
+                    } header: {
+                        Text("Download Progress")
+                    }
+                }
+                Section {
                     Button { confirming = true } label: {
                         SettingsLabel(isNewer ? "Update to This Version" : "Roll Back to This Version",
                                       systemImage: isNewer ? "arrow.down.circle" : "arrow.uturn.backward.circle")
                     }
                     .disabled(signer.working != nil)
                 } footer: {
-                    Text("Poki downloads this version’s unsigned IPA from GitHub (Gitee when GitHub is unavailable) and checks it against SHA256SUMS. The system share sheet then opens: choose 全能签 there to sign and install it.")
+                    Text("Poki downloads this version’s unsigned IPA from the chosen source (automatic: GitHub first, Gitee when GitHub is unavailable) and checks it against SHA256SUMS. The system share sheet then opens: choose 全能签 there to sign and install it. You can cancel at any time; the next try resumes where it stopped.")
                 }
             }
             SignerActivityRows(signer: signer, offersSignIn: false)
@@ -239,8 +284,9 @@ struct ReleaseDetailPage: View {
         let release = SelfSigner.Release(tag: note.tag, version: note.version, build: note.build,
                                          source: nil, source_notice: nil,
                                          published_at: note.publishedAt, notes: note.notes)
+        let source = sourcePick
         Task {
-            if let url = await signer.fetchReleaseForExternalSigning(release) {
+            if let url = await signer.fetchReleaseForExternalSigning(release, source: source) {
                 _ = UpdateShareSheet.present(url)
             }
         }

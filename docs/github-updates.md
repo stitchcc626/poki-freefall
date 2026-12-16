@@ -8,13 +8,14 @@
 
 ## 版本与 Release 约定
 - 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）；`output/Poki-external-2.0-4.ipa`（2.0 build 4，Release `app-2.0-beta.4`）；`output/Poki-external-2.0-5.ipa`（2.0 build 5，Release `app-2.0-beta.5`）；`output/Poki-external-2.0-6.ipa`（2.0 build 6，Release `app-2.0-beta.6`）；`output/Poki-external-2.0-7.ipa`（2.0 build 7，Release `app-2.0-beta.7`）。
-- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 8`。
-- 最新更新：Git tag `app-2.0-beta.8`（prerelease）；GitHub Release 资产：
-  - `Poki-external-2.0-8.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (8)：任务执行日志与导出；当前版本更新内容；历史版本更新内容；版本回退（下载校验后交全能签）；保留 build 7 的 GitHub 主源 + Gitee 回退更新）
+- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 1`。
+- 最新更新：Git tag `app-3.0-beta.1`（prerelease）；GitHub Release 资产：
+  - `Poki-external-3.0-1.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，3.0 (1)：下载整体进度；随时取消；断点续传；手动选择 GitHub/Gitee 源；保留 build 8 的任务日志、版本说明、历史版本与回退）
   - `SHA256SUMS`（`sha256sum` 格式，列出上述 IPA）
-- Gitee Release `app-2.0-beta.8`（同一 tag）：`Poki-external-2.0-8.ipa.part1`、`Poki-external-2.0-8.ipa.part2`、`SHA256SUMS`；part1+part2 拼接与 GitHub 完整 IPA 逐字节一致。
+- Gitee Release `app-3.0-beta.1`（同一 tag）：`Poki-external-3.0-1.ipa.part1`、`Poki-external-3.0-1.ipa.part2`、`SHA256SUMS`；part1+part2 拼接与 GitHub 完整 IPA 逐字节一致。
 - 更新选择逻辑：`release::latest()` → `app_list()` 先读 GitHub Releases，GitHub 失败时回退 Gitee（`release.source` 标为 `Github` 或 `Gitee`）；`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-8.ipa` 被解析为 version `2.0`、build `8`。Gitee 分片在解析时合成逻辑资产 `Poki-external-2.0-8.ipa` 并带 `ipa_parts`，`release::fetch` 下载各分片、拼接后按 `SHA256SUMS` 校验整包。App 的 `SelfSigner.isNewer` 对 2.0 (7)、(6)、(5)、(4)、(3)、(2) 返回 true。`Poki-signing.zip` 为可选资产，未提供时签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
 - 版本历史与回退（build 8）：`release::history()` 返回全部可安装 Beta 版本（最新在前，含 release notes），`release::by_tag(tag)` 返回指定 tag；launcher op `list_releases` / `fetch_release`；`SelfSigner.loadReleases()` 与 `fetchReleaseForExternalSigning(_:)`；界面见 `ReleaseNotesViews.swift`。`fetch_release` 复用 `release::fetch` 的 SHA256SUMS 校验与 Gitee 分片拼接。
+- 下载可控性（3.0 build 1，仅 fetch_release 流程）：`release::fetch_with(release, reporter, cancel)` 可取消（`release::CANCELLED` → launcher code `cancelled`），取消后仅保留 `.part`/`.partN.download`，最终 IPA 只在校验通过后 rename 写入；再次发起同版本用 HTTP Range 续传（已完成分片直接复用），结束后仍按 SHA256SUMS 校验，校验失败删除损坏文件并提示重新下载；进度按整包大小计算（探测各分片总长度求和），分片不重复计数；`fetch_release` 新增可选 `source`（auto/github/gitee，手动源不回退），结果返回实际 `source`；launcher 新增 `cancel_download`。界面：`ReleaseDetailPage` 的下载源分段选择、进度条+已下载/总大小+百分比、取消下载按钮、本次下载来源。
 
 ## 发布步骤（可重复）
 1. 更新版本：修改 `native/ios-app/project-base.yml` 的 `CURRENT_PROJECT_VERSION`（以及需要时的 `MARKETING_VERSION`）。

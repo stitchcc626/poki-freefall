@@ -20,6 +20,19 @@ pub enum ReleaseSource {
     Gitee,
 }
 
+impl ReleaseSource {
+    /// The host a person picked by hand for one download: `auto` (the default: GitHub first,
+    /// Gitee only when GitHub cannot be read), `github`, or `gitee`.
+    pub fn parse_pick(text: &str) -> Result<Option<ReleaseSource>> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "" | "auto" => Ok(None),
+            "github" => Ok(Some(ReleaseSource::Github)),
+            "gitee" => Ok(Some(ReleaseSource::Gitee)),
+            other => Err(Error::msg(format!("Unknown download source “{other}”. Use auto, github or gitee."))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Release {
     pub tag: String,
@@ -429,7 +442,17 @@ pub async fn history() -> Result<Vec<Release>> {
 
 /// A specific Beta release by tag, from the same sources as `history` (GitHub, then Gitee).
 pub async fn by_tag(tag: &str) -> Result<Release> {
-    let list = app_list().await?;
+    by_tag_from(tag, None).await
+}
+
+/// A specific Beta release by tag. `source` picks the host by hand (GitHub or Gitee, with no
+/// fallback); `None` keeps the default: GitHub first, Gitee when GitHub cannot be read.
+pub async fn by_tag_from(tag: &str, source: Option<ReleaseSource>) -> Result<Release> {
+    let list = match source {
+        Some(ReleaseSource::Gitee) => gitee_list().await?,
+        Some(ReleaseSource::Github) => list().await?,
+        _ => app_list().await?,
+    };
     by_tag_in(&list, tag).ok_or_else(|| Error::msg(format!("Release {tag} is not available. Choose another version.")))
 }
 
@@ -693,11 +716,126 @@ fn full(version: &str, build: &str) -> String {
     if build.is_empty() { version.to_string() } else { format!("{version}-{build}") }
 }
 
+/// The error text a cancelled download carries; the launcher turns it into the `cancelled` code.
+pub const CANCELLED: &str = "The update download was cancelled.";
+
+/// Whether an error means the person cancelled the download.
+pub fn is_cancelled(error: &Error) -> bool { matches!(error, Error::Message(text) if text == CANCELLED) }
+
+/// Overall progress of a whole package (every part), never the fraction of one part alone.
+fn package_fraction(done: u64, got: u64, total: u64) -> f64 {
+    if total == 0 { 0.0 } else { (done.saturating_add(got) as f64 / total as f64).min(1.0) }
+}
+
+fn package_detail(done: u64, got: u64, total: u64) -> String {
+    let overall = done.saturating_add(got).min(total);
+    format!("{:.1} / {:.1} MB", overall as f64 / 1e6, total as f64 / 1e6)
+}
+
+/// The byte size of every file of the package: the single IPA, or each part of a split IPA.
+/// A one-byte Range request tells the whole length (Content-Range for 206, Content-Length for
+/// 200). Their sum is the total the overall progress is measured against; None when the host
+/// will not say.
+async fn package_sizes(urls: &[&String]) -> Option<Vec<u64>> {
+    let http = client().ok()?;
+    let mut sizes = Vec::with_capacity(urls.len());
+    for url in urls {
+        let res = http.get(url.as_str()).header("Range", "bytes=0-0").send().await.ok()?.error_for_status().ok()?;
+        let size = if res.status() == reqwest::StatusCode::PARTIAL_CONTENT {
+            res.headers().get("content-range")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit_once('/'))
+                .and_then(|(_, total)| total.trim().parse::<u64>().ok())?
+        } else {
+            res.content_length()?
+        };
+        sizes.push(size);
+    }
+    Some(sizes)
+}
+
+/// Downloads one file into `to`, continuing an existing partial file with an HTTP Range
+/// request. `done` is the bytes of files finished before this one, `total` the whole package's
+/// size (so progress here is the package's overall progress, never one part's), and `part_size`
+/// this file's expected length. A cancelled or interrupted download leaves the partial file in
+/// place for the next call to resume; a host that ignores Range simply sends the file again.
+async fn download_resumable(
+    url: &str,
+    to: &std::path::Path,
+    reporter: &Reporter,
+    step: &str,
+    done: u64,
+    total: Option<u64>,
+    part_size: Option<u64>,
+    cancel: &(dyn Fn() -> bool + Send + Sync),
+) -> Result<()> {
+    use futures_util::StreamExt;
+    if cancel() { return Err(Error::msg(CANCELLED)); }
+    let mut existing = std::fs::metadata(to).map(|m| m.len()).unwrap_or(0);
+    if let Some(want) = part_size {
+        if existing == want && want > 0 {
+            if let Some(t) = total.filter(|t| *t > 0) {
+                reporter.part(step, package_fraction(done, existing, t), Some(package_detail(done, existing, t)));
+            }
+            return Ok(());
+        }
+        if existing > want {
+            let _ = std::fs::remove_file(to);
+            existing = 0;
+        }
+    }
+    let report = |got: u64| {
+        if let Some(t) = total.filter(|t| *t > 0) {
+            reporter.part(step, package_fraction(done, got, t), Some(package_detail(done, got, t)));
+        } else if let Some(t) = part_size.filter(|t| *t > 0) {
+            reporter.part(step, (got as f64 / t as f64).min(1.0), Some(format!("{:.1} / {:.1} MB", got as f64 / 1e6, t as f64 / 1e6)));
+        }
+    };
+    let mut request = client()?.get(url);
+    if existing > 0 { request = request.header("Range", format!("bytes={existing}-")); }
+    let res = request.send().await?;
+    let status = res.status();
+    if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing > 0 {
+        // The server has nothing at or after `existing`: begin this file again from zero.
+        let _ = std::fs::remove_file(to);
+        return Box::pin(download_resumable(url, to, reporter, step, done, total, part_size, cancel)).await;
+    }
+    let res = res.error_for_status()?;
+    let resuming = existing > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
+    let mut file = if resuming {
+        tokio::fs::OpenOptions::new().append(true).open(to).await?
+    } else {
+        // A fresh file, or the host ignored Range and sent the whole file again.
+        tokio::fs::File::create(to).await?
+    };
+    let mut got = if resuming { existing } else { 0 };
+    let mut stream = res.bytes_stream();
+    let mut cancelled = false;
+    while let Some(chunk) = stream.next().await {
+        if cancel() { cancelled = true; break; }
+        let chunk = chunk?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await?;
+        got += chunk.len() as u64;
+        report(got);
+    }
+    let _ = tokio::io::AsyncWriteExt::flush(&mut file).await;
+    drop(file);
+    if cancelled { return Err(Error::msg(CANCELLED)); }
+    Ok(())
+}
+
 /// Downloads the IPA (and the signing zip) into the cache, checks SHA-256 against SHA256SUMS.
 pub async fn fetch(release: &Release, reporter: &Reporter) -> Result<(PathBuf, Option<PathBuf>)> {
+    fetch_with(release, reporter, &|| false).await
+}
+
+/// Like `fetch`, but stops when `cancel` turns true: the partial IPA and the parts already
+/// downloaded stay on disk (never at the final IPA path), so the next call resumes from them.
+pub async fn fetch_with(release: &Release, reporter: &Reporter, cancel: &(dyn Fn() -> bool + Send + Sync)) -> Result<(PathBuf, Option<PathBuf>)> {
     let dir = paths::cache_dir()?.join(&release.tag);
     std::fs::create_dir_all(&dir)?;
     let ipa = dir.join(&release.ipa_name);
+    if cancel() { return Err(Error::msg(CANCELLED)); }
     if let Some(notice) = &release.source_notice { reporter.note("release", notice); }
     if release.source == ReleaseSource::R2 {
         let pin = release.ipa_pin.as_ref().ok_or_else(|| Error::msg("IPA integrity metadata is missing"))?;
@@ -716,19 +854,38 @@ pub async fn fetch(release: &Release, reporter: &Reporter) -> Result<(PathBuf, O
     let sums = client()?.get(sums_url).send().await?.error_for_status()?.text().await?;
     let expected = sum_for(&sums, &release.ipa_name).ok_or_else(|| Error::msg("The IPA is missing its checksum"))?;
     if !ipa.is_file() || sha256_file(&ipa)? != expected {
+        if ipa.is_file() { let _ = std::fs::remove_file(&ipa); }
         let part = dir.join(format!("{}.part", release.ipa_name));
-        if release.ipa_parts.is_empty() {
-            download(&release.ipa_url, &part, reporter, "release").await?;
-        } else {
-            // The host splits the IPA under its attachment size cap: fetch every part, join them
-            // in order, then check the whole file against the same SHA256SUMS entry.
-            reporter.note("release", format!("Downloading {} parts of {}", release.ipa_parts.len(), release.ipa_name));
-            let mut chunks: Vec<PathBuf> = Vec::with_capacity(release.ipa_parts.len());
-            for (i, url) in release.ipa_parts.iter().enumerate() {
-                let chunk = dir.join(format!("{}.part{}.download", release.ipa_name, i + 1));
-                download(url, &chunk, reporter, "release").await?;
+        let urls: Vec<&String> = if release.ipa_parts.is_empty() { vec![&release.ipa_url] } else { release.ipa_parts.iter().collect() };
+        let split = urls.len() > 1;
+        if split { reporter.note("release", format!("Downloading {} parts of {}", urls.len(), release.ipa_name)); }
+        let sizes = package_sizes(&urls).await;
+        let total = sizes.as_ref().map(|s| s.iter().sum::<u64>());
+        let mut chunks: Vec<PathBuf> = Vec::with_capacity(urls.len());
+        let mut done: u64 = 0;
+        for (i, url) in urls.iter().enumerate() {
+            if cancel() { return Err(Error::msg(CANCELLED)); }
+            let chunk = if split { dir.join(format!("{}.part{}.download", release.ipa_name, i + 1)) } else { part.clone() };
+            let want = sizes.as_ref().and_then(|s| s.get(i).copied());
+            let have = std::fs::metadata(&chunk).map(|m| m.len()).unwrap_or(0);
+            if want.is_some_and(|w| have == w && w > 0) {
+                // Already downloaded (an earlier run was cancelled): reuse it as is.
+                done = done.saturating_add(have);
+                if let Some(t) = total.filter(|t| *t > 0) {
+                    reporter.part("release", package_fraction(done, 0, t), Some(package_detail(done, 0, t)));
+                }
                 chunks.push(chunk);
+                continue;
             }
+            if have > 0 {
+                reporter.note("release", format!("Continuing the download at {:.1} MB", have as f64 / 1e6));
+            }
+            download_resumable(url.as_str(), &chunk, reporter, "release", done, total, want, cancel).await?;
+            let got = std::fs::metadata(&chunk).map(|m| m.len()).unwrap_or(0);
+            done = done.saturating_add(got);
+            chunks.push(chunk);
+        }
+        if split {
             let joined = (|| -> Result<()> {
                 let mut out = std::fs::File::create(&part)?;
                 for chunk in &chunks {
@@ -738,14 +895,16 @@ pub async fn fetch(release: &Release, reporter: &Reporter) -> Result<(PathBuf, O
                 out.sync_all()?;
                 Ok(())
             })();
-            for chunk in &chunks { let _ = std::fs::remove_file(chunk); }
             joined?;
         }
+        if cancel() { return Err(Error::msg(CANCELLED)); }
         if sha256_file(&part)? != expected {
             let _ = std::fs::remove_file(&part);
+            if split { for chunk in &chunks { let _ = std::fs::remove_file(chunk); } }
             return Err(Error::msg("The downloaded IPA does not match the release's checksum. Try again."));
         }
         std::fs::rename(&part, &ipa)?;
+        if split { for chunk in &chunks { let _ = std::fs::remove_file(chunk); } }
     }
     let signing = match &release.signing_url {
         Some(u) => {
@@ -1203,6 +1362,75 @@ mod tests {
         assert_eq!(by_tag_in(&list, " app-2.0-beta.6 ").unwrap().build, "6");
         assert!(by_tag_in(&list, "app-2.0-beta.8").is_none());
         assert!(by_tag_in(&list, "").is_none());
+    }
+
+    #[test]
+    fn manual_source_pick_and_overall_package_progress_are_explicit() {
+        assert_eq!(ReleaseSource::parse_pick("auto").unwrap(), None);
+        assert_eq!(ReleaseSource::parse_pick("").unwrap(), None);
+        assert_eq!(ReleaseSource::parse_pick("GitHub").unwrap(), Some(ReleaseSource::Github));
+        assert_eq!(ReleaseSource::parse_pick(" gitee ").unwrap(), Some(ReleaseSource::Gitee));
+        assert!(ReleaseSource::parse_pick("r2").is_err());
+        // Progress covers the whole package: finished earlier parts plus this part over the total.
+        let total = 111_530_999u64;
+        assert!((package_fraction(60_000_000, 0, total) - 0.538).abs() < 0.001);
+        assert!((package_fraction(60_000_000, 51_530_999, total) - 1.0).abs() < 1e-9);
+        // Not the fraction of one part alone (which would read 1.0 for the first part).
+        assert!(package_fraction(0, 60_000_000, total) < 0.6);
+        assert_eq!(package_detail(60_000_000, 0, total), "60.0 / 111.5 MB");
+    }
+
+    fn split_fixture(server: &crate::release_catalog::fixture::Server) -> Release {
+        Release {
+            tag: "app-2.0-beta.7".into(), version: "2.0".into(), build: "7".into(), published_at: String::new(),
+            prerelease: true, channel: Channel::Beta, ipa_url: server.url("/p1"), ipa_name: "Poki-external-2.0-7.ipa".into(),
+            ipa_parts: vec![server.url("/p1"), server.url("/p2")], signing_url: None, sums_url: Some(server.url("/SHA256SUMS")),
+            notes: String::new(), source: ReleaseSource::Gitee, source_notice: None, ipa_pin: None, signing_pin: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn cancelled_fetch_keeps_partials_and_the_next_call_resumes_and_verifies() {
+        use crate::release_catalog::fixture::{Reply, Server};
+        let (_guard, _home) = paths::test_home();
+        let server = Server::start().await;
+        let full = b"first part bytes|second part bytes".to_vec();
+        let expected = hex::encode(Sha256::digest(&full));
+        server.put("/SHA256SUMS", Reply::Body(format!("{expected}  Poki-external-2.0-7.ipa\n").into_bytes()));
+        server.put("/p1", Reply::Body(b"first part bytes|".to_vec()));
+        server.put("/p2", Reply::Body(b"second part bytes".to_vec()));
+        let rel = split_fixture(&server);
+        let cancelled = fetch_with(&rel, &Reporter::silent(), &|| true).await.unwrap_err();
+        assert!(is_cancelled(&cancelled), "{cancelled}");
+        let dir = paths::cache_dir().unwrap().join(&rel.tag);
+        assert!(!dir.join(&rel.ipa_name).exists(), "a cancelled download must not leave a final IPA");
+        // An earlier run stopped after half of part 1: the next call resumes from those bytes.
+        let half = 8usize;
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Poki-external-2.0-7.ipa.part1.download"), &b"first part bytes|"[..half]).unwrap();
+        let (ipa, _) = fetch(&rel, &Reporter::silent()).await.unwrap();
+        assert_eq!(std::fs::read(&ipa).unwrap(), full);
+        assert!(server.range_starts().contains(&(half as u64)), "resume must ask for Range from the partial size: {:?}", server.range_starts());
+        assert!(!dir.join("Poki-external-2.0-7.ipa.part1.download").exists());
+    }
+
+    #[tokio::test]
+    async fn checksum_mismatch_removes_partial_files_so_a_retry_starts_clean() {
+        use crate::release_catalog::fixture::{Reply, Server};
+        let (_guard, _home) = paths::test_home();
+        let server = Server::start().await;
+        let wrong = hex::encode(Sha256::digest(b"something else"));
+        server.put("/SHA256SUMS", Reply::Body(format!("{wrong}  Poki-external-2.0-7.ipa\n").into_bytes()));
+        server.put("/p1", Reply::Body(b"first part bytes|".to_vec()));
+        server.put("/p2", Reply::Body(b"second part bytes".to_vec()));
+        let rel = split_fixture(&server);
+        let error = fetch(&rel, &Reporter::silent()).await.unwrap_err();
+        assert!(error.to_string().contains("checksum"), "{error}");
+        let dir = paths::cache_dir().unwrap().join(&rel.tag);
+        assert!(!dir.join(&rel.ipa_name).exists());
+        assert!(!dir.join("Poki-external-2.0-7.ipa.part").exists());
+        assert!(!dir.join("Poki-external-2.0-7.ipa.part1.download").exists());
+        assert!(!dir.join("Poki-external-2.0-7.ipa.part2.download").exists());
     }
 }
 

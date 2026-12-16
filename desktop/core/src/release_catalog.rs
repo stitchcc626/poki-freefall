@@ -154,12 +154,13 @@ pub(crate) mod fixture {
         pub origin: String,
         replies: Arc<Mutex<HashMap<String, Reply>>>,
         asked: Arc<Mutex<Vec<String>>>,
+        ranges: Arc<Mutex<Vec<u64>>>,
     }
 
     impl Server {
         pub async fn start() -> Self {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let server = Self { origin: format!("http://{}", listener.local_addr().unwrap()), replies: Default::default(), asked: Default::default() };
+            let server = Self { origin: format!("http://{}", listener.local_addr().unwrap()), replies: Default::default(), asked: Default::default(), ranges: Default::default() };
             let this = server.clone();
             tokio::spawn(async move {
                 while let Ok((mut socket, _)) = listener.accept().await {
@@ -176,6 +177,23 @@ pub(crate) mod fixture {
                         let path = String::from_utf8_lossy(&request).split_whitespace().nth(1).unwrap_or_default().to_string();
                         this.asked.lock().unwrap().push(path.clone());
                         let reply = this.replies.lock().unwrap().get(&path).cloned();
+                        // Optional `Range: bytes=<start>-` support, so resumable downloads can be tested.
+                        let range_start = String::from_utf8_lossy(&request).lines().find_map(|line| {
+                            let (key, value) = line.split_once(':')?;
+                            if !key.eq_ignore_ascii_case("range") { return None; }
+                            value.trim().strip_prefix("bytes=")?.split('-').next()?.parse::<u64>().ok()
+                        });
+                        if let Some(start) = range_start { this.ranges.lock().unwrap().push(start); }
+                        if let (Some(start), Some(Reply::Body(body))) = (range_start, &reply) {
+                            if start > 0 && (start as usize) < body.len() {
+                                let from = start as usize;
+                                let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n", from, body.len() - 1, body.len(), body.len() - from);
+                                let _ = socket.write_all(head.as_bytes()).await;
+                                let _ = socket.write_all(&body[from..]).await;
+                                let _ = socket.shutdown().await;
+                                return;
+                            }
+                        }
                         let head = match &reply {
                             Some(Reply::Body(body)) => format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()),
                             Some(Reply::Redirect(to)) => format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
@@ -197,6 +215,8 @@ pub(crate) mod fixture {
         pub fn put(&self, path: &str, reply: Reply) { self.replies.lock().unwrap().insert(path.to_string(), reply); }
 
         pub fn asked_at_all(&self) -> usize { self.asked.lock().unwrap().len() }
+        /// Every `Range: bytes=<start>-` start the server was asked for, in order.
+        pub fn range_starts(&self) -> Vec<u64> { self.ranges.lock().unwrap().clone() }
     }
 
     fn key() -> SigningKey { SigningKey::from_bytes(&[7; 32]) }

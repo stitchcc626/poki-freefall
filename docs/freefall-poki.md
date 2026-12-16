@@ -259,3 +259,20 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 版本回退：版本详情页按钮「回退到此版本」（较新版本显示「更新到此版本」）→ 确认 → `SelfSigner.fetchReleaseForExternalSigning(_:)` 调 launcher `fetch_release` 下载该 tag 的 IPA（SHA-256 校验不变）→ 系统分享面板交全能签签名安装；失败显示中文提示。
 - 版本：`CURRENT_PROJECT_VERSION = 8`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-8.ipa`；发布与校验记录见 `docs/github-updates.md`。
 
+## 16. 下载可控性：整体进度、取消、续传与手动选源（正式 3.0 build 1）
+
+- 整体进度（`desktop/core/src/release.rs`）：
+  - `fetch_with(release, reporter, cancel)` 在下载前用一字节 Range 探测取得每个文件（单个 IPA 或 Gitee 各分片）的总长度（206 的 Content-Range 或 200 的 Content-Length），求和得到整包总大小。
+  - `download_resumable` 每收到一个块就以 `package_fraction(已完成分片 + 当前分片字节, 整包总大小)` 上报 fraction，detail 为 "已下载 / 总大小 MB"（"12.3 / 111.5 MB"），Gitee 分片不会按单个分片重复从 0 计数；已完成的分片直接计入 done 并跳过网络请求。
+- 取消：
+  - launcher 新增 `cancel_download` op，设置 `CANCEL_DOWNLOAD` 原子标记；`fetch_release` 在开始前复位该标记，并把 `|| CANCEL_DOWNLOAD.load(...)` 作为 cancel 回调传入 `release::fetch_with`。下载循环在每次请求/每个块之间检查，命中即返回 `release::CANCELLED`，launcher 映射为 `{ok:false, code:"cancelled", message:"The update download was cancelled."}`。
+  - 取消/中断只留下 `.part` 与 `.partN.download` 分片文件，最终 IPA 路径只在校验通过后由 `rename` 写入；半成品永远不会成为最终包。
+- 续传：
+  - `download_resumable` 对已存在的分片/半成品发送 `Range: bytes=<已有长度>-` 并追加写入（206）；服务器忽略 Range 返回 200 时重新覆盖写入；416 时从 0 重来。已完成分片（长度等于探测值）直接复用。
+  - 续传（或重新下载）完成后仍按 SHA256SUMS 校验整包；校验失败删除 `.part` 与全部分片文件，返回 "checksum" 错误，Swift 端映射为明确中文提示并允许重新点击下载。
+- 手动选源：
+  - `ReleaseSource::parse_pick("auto" | "github" | "gitee")`；`by_tag_from(tag, source)` 在手动指定时只读对应源（不自动回退），默认 `auto` 仍沿用 `app_list()`（GitHub 主源，失败回退 Gitee）。
+  - launcher `fetch_release` 接受可选 `source` 参数并在结果中返回实际来源 `source`；Swift `SelfSigner.fetchReleaseForExternalSigning(_:source:)` 传递选择并记录 `releaseDownloadSource`。
+  - 界面（`ReleaseNotesViews.swift` 的 `ReleaseDetailPage`）：分段选择"自动 / GitHub / Gitee"，下载中显示进度条、已下载/总大小、百分比与"取消下载"按钮；完成后显示"本次下载来源"。
+- 版本：`MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 1`，产物 `output/Poki-external-3.0-1.ipa`；发布与校验记录见 `docs/github-updates.md`。
+
