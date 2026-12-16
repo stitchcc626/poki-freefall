@@ -46,7 +46,14 @@
 ## 验证记录（2026-12-16）
 
 ### build 4（App 图标更新）
-(待发布后补齐)
+- 代码推送：`main` = `87760dbc0c29ac0569dca6ab43aa1bbb4d6b1453`（`feat(icon): replace PokiFreeFall app icon and release build 4`）；tag `app-2.0-beta.4` 指向 `87760db`（annotated tag 对象 `093e7141…`）。
+- 仓库可见性：public（匿名 API `private: false`，`default_branch: main`）。
+- Release 核对（匿名 API）：`app-2.0-beta.4`，`draft=false`，`prerelease=true`，资产 `Poki-external-2.0-4.ipa`（111,270,886 字节）与 `SHA256SUMS`（90 字节），状态均为 uploaded。
+- build 4 IPA 校验：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (4) / iOS 18.0 / `group.nz.zheha.pokifreefall`；Widget `nz.zheha.pokifreefall.widgets` / `PokiFreeFall` / 2.0 (4)；无签名；主二进制 228,642,176 字节，含 `stitchcc626/poki-freefall`，不含 `releases.poki.bot`。
+- 图标校验：源 `docs/images/poki-app-icon.png` 为 1024×1024 RGB（新蓝色 S 标志）；IPA 内 `AppIcon60x60@2x.png`（120×120）、`AppIcon76x76@2x~ipad.png`（152×152）与源图 LANCZOS 缩放逐像素一致（MAD 0.000）；`Info.plist` `CFBundleIconName=AppIcon`，`Assets.car` 含 AppIcon/icon-1024.png 条目。
+- 匿名下载验证：`SHA256SUMS` HTTP 200（90 字节）；`Poki-external-2.0-4.ipa` HTTP 200，111,270,886 字节，SHA-256 `01c857b7f011e273831fc01d60ea1d0c2c04df43e397a6956dcfe84a917103dc`，与 `SHA256SUMS` 一致（`ANON_DOWNLOAD_OK`）。
+- 真实 `release::latest()` / `release::fetch`（`desktop/core/examples/verify_update.rs`，匿名 GitHub API）：`RELEASE tag=app-2.0-beta.4 version=2.0 build=4 prerelease=true source=Github ipa_name=Poki-external-2.0-4.ipa notice=None`；`NEWER_THAN_2_0_3=true`；`DOWNLOADED ipa=…/cache/app-2.0-beta.4/Poki-external-2.0-4.ipa bytes=111270886 sha256=01c857b7f011e273831fc01d60ea1d0c2c04df43e397a6956dcfe84a917103dc signing=None`；`UPDATE_CHECK_AND_FETCH_OK`。
+- 示例断言已更新为 build 4（`verify_update.rs` / `verify_fetch.rs`）。
 
 ### build 3（历史记录）
 - 代码推送：`main` = `adb701b2c891fae3742bdb12d6ea64c923638030`（首个变更提交 `c182c2dc4f9e5d8fa1c519807b885b49860ded34`）；tag `app-2.0-beta.3` 指向 `c182c2d`。
