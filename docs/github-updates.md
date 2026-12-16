@@ -40,3 +40,14 @@
 ## 运行时行为
 - 安装的 2.0 (2) 打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`，从 `stitchcc626/poki-freefall` 的 Releases 选出 `app-2.0-beta.3`（2.0 build 3）。
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名。
+
+## 验证记录（2026-12-16）
+
+- 代码推送：`main` = `adb701b2c891fae3742bdb12d6ea64c923638030`（首个变更提交 `c182c2dc4f9e5d8fa1c519807b885b49860ded34`）；tag `app-2.0-beta.3` 指向 `c182c2d`。
+- 仓库可见性：public（`GET /repos/stitchcc626/poki-freefall` → `private: false`）。
+- Release 核对（带凭据 API，仅用于发布核对）：`app-2.0-beta.3`，`draft=false`，`prerelease=true`，资产 `Poki-external-2.0-3.ipa`（113,816,917 字节）与 `SHA256SUMS`（90 字节）。
+- build 3 IPA 校验：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (3) / iOS 18.0 / `group.nz.zheha.pokifreefall`；Widget `nz.zheha.pokifreefall.widgets` / `PokiFreeFall` / 2.0 (3)；无签名；主二进制 228,642,176 字节，含 `stitchcc626/poki-freefall`，不含 `releases.poki.bot`。
+- `poki-setup-core` release 模块单测：12 passed, 0 failed（含 GitHub checksum 校验与频道排序）。
+- 直接下载验证（真实 `release::fetch`，`desktop/core/examples/verify_fetch.rs`）：从 `https://github.com/stitchcc626/poki-freefall/releases/download/app-2.0-beta.3/Poki-external-2.0-3.ipa` 下载并通过 `SHA256SUMS` 校验，缓存 IPA 113,816,917 字节，SHA-256 `6228613d1d0d8c4e141b292c6fb94355fb6dd9502fa52f3b897a514c9ce2cb16`，输出 `DIRECT_FETCH_OK`。
+- `release::latest()` 真实 GitHub API 识别验证（匿名，共享出口 IP 限流重置后重跑，`desktop/core/examples/verify_update.rs`）：`RELEASE tag=app-2.0-beta.3 version=2.0 build=3 prerelease=true source=Github ipa_name=Poki-external-2.0-3.ipa notice=None`；`NEWER_THAN_2_0_2=true`；`DOWNLOADED ipa=…/cache/app-2.0-beta.3/Poki-external-2.0-3.ipa bytes=113816917 sha256=6228613d1d0d8c4e141b292c6fb94355fb6dd9502fa52f3b897a514c9ce2cb16 signing=None`；`UPDATE_CHECK_AND_FETCH_OK`。
+- 匿名公开访问复核：Release 页面 `HTTP 200`；`SHA256SUMS` 资产 `HTTP 206`（Range 请求）；未携带任何 GitHub 凭据。
