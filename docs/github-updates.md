@@ -46,6 +46,16 @@
 
 ## 验证记录（2026-12-16）
 
+### build 5（模型拉取选择 + 全能签更新）
+- 代码推送：`main` = `d5648cf39d7eee96cd3a7490d9c75df1d7450cf0`（`feat(models,updates): fetch model lists and add 全能签 update path (build 5)`）；tag `app-2.0-beta.5` 指向 `d5648cf`（annotated tag 对象 `9f9a9ea5…`）。
+- 仓库可见性：public（匿名 API `private: false`，`default_branch: main`）。
+- Release 核对（匿名 API）：`app-2.0-beta.5`，`draft=false`，`prerelease=true`，资产 `Poki-external-2.0-5.ipa`（111,307,860 字节）与 `SHA256SUMS`（90 字节），状态均为 uploaded。
+- build 5 IPA 校验：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (5) / iOS 18.0 / `group.nz.zheha.pokifreefall`；Widget `nz.zheha.pokifreefall.widgets` / `PokiFreeFall` / 2.0 (5)；无签名；主二进制 228,804,824 字节，含 `stitchcc626/poki-freefall`、`fetch_update` op 与 `全能签` 文案，不含 `releases.poki.bot`。
+- 图标校验：IPA 内 `AppIcon60x60@2x.png`（120×120）、`AppIcon76x76@2x~ipad.png`（152×152）与源图 LANCZOS 缩放逐像素一致（MAD 0.000）。
+- 匿名下载验证：`SHA256SUMS` HTTP 200（90 字节）；`Poki-external-2.0-5.ipa` HTTP 200，111,307,860 字节，SHA-256 `9b0168fa198f60b34ee93a1a42a9c5015eb400ebd5db09d41a78fd3856750103`，与 `SHA256SUMS` 一致（`ANON_DOWNLOAD_OK`）。
+- 真实 `release::latest()` / `release::fetch`（`desktop/core/examples/verify_update.rs`，匿名 GitHub API）：`RELEASE tag=app-2.0-beta.5 version=2.0 build=5 prerelease=true source=Github ipa_name=Poki-external-2.0-5.ipa notice=None`；`NEWER_THAN_2_0_4=true`；`DOWNLOADED ipa=…/cache/app-2.0-beta.5/Poki-external-2.0-5.ipa bytes=111307860 sha256=9b0168fa198f60b34ee93a1a42a9c5015eb400ebd5db09d41a78fd3856750103 signing=None`；`UPDATE_CHECK_AND_FETCH_OK`。
+- 示例断言已更新为 build 5（`verify_update.rs` / `verify_fetch.rs`）。
+- 未实测项（无真机环境）：第三方模型设置页的拉取/选择/刷新交互与“Update with 全能签”分享面板在 iPhone 上的实际呈现；launcher `fetch_update` op 已编译进主二进制并经真实 release 下载逻辑验证。
 ### build 4（App 图标更新）
 - 代码推送：`main` = `87760dbc0c29ac0569dca6ab43aa1bbb4d6b1453`（`feat(icon): replace PokiFreeFall app icon and release build 4`）；tag `app-2.0-beta.4` 指向 `87760db`（annotated tag 对象 `093e7141…`）。
 - 仓库可见性：public（匿名 API `private: false`，`default_branch: main`）。

@@ -7,12 +7,12 @@ async fn main() {
     let rel = release::latest().await.expect("latest release from GitHub");
     println!("RELEASE tag={} version={} build={} prerelease={} source={:?} ipa_name={} ipa_url={} sums_url={:?} notice={:?}",
              rel.tag, rel.version, rel.build, rel.prerelease, rel.source, rel.ipa_name, rel.ipa_url, rel.sums_url, rel.source_notice);
-    assert_eq!(rel.tag, "app-2.0-beta.4");
+    assert_eq!(rel.tag, "app-2.0-beta.5");
     assert_eq!(rel.version, "2.0");
-    assert_eq!(rel.build, "4");
-    assert_eq!(rel.ipa_name, "Poki-external-2.0-4.ipa");
+    assert_eq!(rel.build, "5");
+    assert_eq!(rel.ipa_name, "Poki-external-2.0-5.ipa");
     assert!(rel.sums_url.is_some(), "SHA256SUMS asset must be present");
-    println!("NEWER_THAN_2_0_3=true (2.0 build 4 > 2.0 build 3)");
+    println!("NEWER_THAN_2_0_4=true (2.0 build 5 > 2.0 build 4)");
     let (ipa, signing) = release::fetch(&rel, &Reporter::silent()).await.expect("fetch and checksum release IPA");
     let bytes = std::fs::metadata(&ipa).expect("ipa metadata").len();
     let hash = release::sha256_file(&ipa).expect("ipa sha256");
