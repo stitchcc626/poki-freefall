@@ -239,3 +239,11 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
   - 新增 `DeciderTests.testJevHeadersAndPatienceReachTheRequest` 并验证（28 tests, 0 failures）。
 - 版本：`CURRENT_PROJECT_VERSION = 6`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-6.ipa`；发布与校验记录见 `docs/github-updates.md`。
 
+## 14. 双源更新：GitHub 主源 + Gitee 回退（build 7）
+
+- 更新源：`desktop/core/src/release.rs` 新增 `ReleaseSource::Gitee` 与 `GITEE_REPO = "stitchxin/poki-freefall"`；`app_list()` 优先 `list()`（GitHub Releases），GitHub 读取失败时回退 `gitee_list()`（Gitee API v5）；诊断入口 `release::latest_gitee()`。
+- Gitee 分片：Gitee 发行版附件上限 100 MB，IPA 以 `Poki-external-2.0-7.ipa.part1`/`.part2` 发布；`gitee_to_gh()` 把 `.ipa.partN` 按编号聚合为逻辑资产 `Poki-external-2.0-7.ipa`，`Release.ipa_parts` 保存各分片 URL；`release::fetch()` 依次下载分片、按序拼接成完整 IPA，再按 `SHA256SUMS` 校验整包 SHA-256（source=Gitee）。
+- 真实校验示例：`desktop/core/examples/verify_update.rs`（GitHub 主源，断言 source=Github）、`verify_gitee.rs`（Gitee 回退，断言分片数=2 并下载拼接校验）、`verify_fetch.rs`（GitHub 直链）；单测 `gitee_split_ipa_assets_are_grouped_in_numeric_order` 与 `gitee_split_ipa_downloads_joins_and_checks_the_whole_ipa`（release 模块 20 tests, 0 failures）。
+- Gitee 仓库：https://gitee.com/stitchxin/poki-freefall （public）；`app-2.0-beta.7` 发行版含 part1/part2/SHA256SUMS。
+- 版本：`CURRENT_PROJECT_VERSION = 7`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-7.ipa`；发布与校验记录见 `docs/github-updates.md`。
+
