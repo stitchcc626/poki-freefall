@@ -866,11 +866,23 @@ pub async fn fetch_with(release: &Release, reporter: &Reporter, cancel: &(dyn Fn
         } else { None };
         return Ok((ipa, signing));
     }
-    let sums_url = release.sums_url.as_deref().ok_or_else(|| Error::msg("The IPA has no checksum file"))?;
-    let sums = client()?.get(sums_url).send().await?.error_for_status()?.text().await?;
-    let expected = sum_for(&sums, &release.ipa_name).ok_or_else(|| Error::msg("The IPA is missing its checksum"))?;
+    // A verified IPA carries the checksum it was verified against (a small sidecar next to it).
+    // Switching versions back and forth therefore reuses the local copy: no request for the
+    // checksum file or the IPA while the sidecar still matches the file on disk.
+    let sidecar = checksum_sidecar(&ipa);
+    let remembered = std::fs::read_to_string(&sidecar).ok()
+        .map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+    let expected = match remembered {
+        Some(hit) if ipa.is_file() && sha256_file(&ipa)? == hit => hit,
+        _ => {
+            let sums_url = release.sums_url.as_deref().ok_or_else(|| Error::msg("The IPA has no checksum file"))?;
+            let sums = client()?.get(sums_url).send().await?.error_for_status()?.text().await?;
+            sum_for(&sums, &release.ipa_name).ok_or_else(|| Error::msg("The IPA is missing its checksum"))?
+        }
+    };
     if !ipa.is_file() || sha256_file(&ipa)? != expected {
         if ipa.is_file() { let _ = std::fs::remove_file(&ipa); }
+        let _ = std::fs::remove_file(&sidecar);
         let part = dir.join(format!("{}.part", release.ipa_name));
         let urls: Vec<&String> = if release.ipa_parts.is_empty() { vec![&release.ipa_url] } else { release.ipa_parts.iter().collect() };
         let split = urls.len() > 1;
@@ -920,6 +932,7 @@ pub async fn fetch_with(release: &Release, reporter: &Reporter, cancel: &(dyn Fn
             return Err(Error::msg("The downloaded IPA does not match the release's checksum. Try again."));
         }
         std::fs::rename(&part, &ipa)?;
+        let _ = std::fs::write(&sidecar, format!("{expected}\n"));
         if split { for chunk in &chunks { let _ = std::fs::remove_file(chunk); } }
     }
     let signing = match &release.signing_url {
@@ -933,6 +946,14 @@ pub async fn fetch_with(release: &Release, reporter: &Reporter, cancel: &(dyn Fn
         None => None,
     };
     Ok((ipa, signing))
+}
+
+/// The recorded checksum of a verified IPA (next to the file): lets a later fetch of the same
+/// version confirm the cached copy without any network request.
+fn checksum_sidecar(ipa: &std::path::Path) -> std::path::PathBuf {
+    let mut name = ipa.as_os_str().to_os_string();
+    name.push(".sha256");
+    std::path::PathBuf::from(name)
 }
 
 const RELAY_ASSET: &str = "poki-relay-worker.js";
@@ -1111,6 +1132,30 @@ mod tests {
         assert!(desktop_result.unwrap_err().to_string().contains("checksum"));
         assert_eq!(std::fs::read(ipa).unwrap(), b"existing IPA");
         assert_eq!(std::fs::read(installer).unwrap(), b"existing installer");
+    }
+
+    #[tokio::test]
+    async fn verified_ipa_is_cached_for_version_switching_without_network() {
+        use crate::release_catalog::fixture::{Reply, Server};
+        let (_guard, _home) = paths::test_home();
+        let server = Server::start().await;
+        let body = b"ipa bytes for the cache".to_vec();
+        let expected = hex::encode(Sha256::digest(&body));
+        server.put("/SHA256SUMS", Reply::Body(format!("{expected}  Poki-external-0.4.2-700.ipa\n").into_bytes()));
+        server.put("/file", Reply::Body(body.clone()));
+        let mut entry = gh("app-0.4.2-beta.700", true, "", Some("Poki-external-0.4.2-700.ipa"));
+        entry.assets[0].browser_download_url = server.url("/file");
+        let (_, mut selected) = installable(&entry).unwrap();
+        selected.sums_url = Some(server.url("/SHA256SUMS"));
+        let (ipa, _) = fetch(&selected, &Reporter::silent()).await.unwrap();
+        assert_eq!(std::fs::read(&ipa).unwrap(), body);
+        assert!(ipa.with_file_name("Poki-external-0.4.2-700.ipa.sha256").is_file());
+        // Switching back to this version later reuses the cached IPA: no network at all.
+        selected.sums_url = Some("http://127.0.0.1:9/unreachable-sums".into());
+        selected.ipa_url = "http://127.0.0.1:9/unreachable-ipa".into();
+        selected.ipa_parts = vec![selected.ipa_url.clone()];
+        let (again, _) = fetch(&selected, &Reporter::silent()).await.unwrap();
+        assert_eq!(again, ipa);
     }
 
     fn gh(tag: &str, pre: bool, at: &str, ipa: Option<&str>) -> GhRelease {

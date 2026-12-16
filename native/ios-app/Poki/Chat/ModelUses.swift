@@ -72,8 +72,7 @@ enum ProviderRef: Hashable, Identifiable {
     var uses: [ModelUse] {
         switch self {
         case .local: [.decision, .senses]
-        // Custom providers cannot decide yet (AccountDecisions.canDecide), so Decisions is not offered.
-        case .custom: [.chat, .voice]
+        case .custom: [.chat, .voice, .decision]
         case .account(let provider):
             ModelUse.allCases.filter { use in
                 switch use {
@@ -251,7 +250,14 @@ enum DecisionOffers {
         let picked = models.filter { $0.id == AccountDecisions.luna || ModelCatalog.recommended($0.id) }.map(\.id)
         // Each custom provider's own model.
         let own = provider == .custom ? ModelProvider.customChoices(CustomProviders.all).map(\.id) : []
-        return Set(picked + own)
+        // Custom providers' decision models (for example OpenCode Go's jev-1.14 and *-decision) are
+        // offered from the start, so the Decisions picker shows them without a visit to the tick list.
+        let customDecisions = provider == .custom ? models.filter { choice in
+            guard let parsed = CustomProviders.parse(choice.id) else { return false }
+            let name = parsed.model.lowercased()
+            return name.contains("decision") || name.hasPrefix("jev")
+        }.map(\.id) : []
+        return Set(picked + own + customDecisions)
     }
 
     @MainActor static func set(_ id: String, on: Bool, for provider: ModelProvider) {
@@ -347,7 +353,11 @@ enum ModelPicks {
                     let listed = !(storage.defaults.stringArray(forKey: "models.listed.voice.custom.\(id.uuidString)") ?? []).isEmpty
                     items = listed || VoiceDirect.isOn(.custom(id), storage: storage)
                         ? ModelCatalog.voiceOffered(for: .custom(id), storage: storage).map { .init(name: $0.name, pick: .voice(.custom(id), $0.id)) } : []
-                case .decision: items = []
+                case .decision:
+                    let on = DecisionOffers.offered(.custom)
+                    items = AccountDecisions.models(.custom)
+                        .filter { CustomProviders.parse($0.id)?.provider == id && on.contains($0.id) }
+                        .map { .init(name: $0.shortName, pick: .account(.custom, $0.id)) }
                 case .senses: items = []
                 }
                 if !items.isEmpty { groups.append(ModelGroup(id: ref.id, name: custom.displayName, items: items)) }

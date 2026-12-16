@@ -11,9 +11,9 @@ enum AccountDecisions {
     /// OpenAI's decision model, on its Decisions API.
     static let luna = "gpt-6-luna"
 
-    /// Custom providers have their own pages now and are not offered here yet: a pick left from when
-    /// the one custom account could decide reads as Off.
-    static func canDecide(_ provider: ModelProvider) -> Bool { provider != .custom && ModelAccounts.canChat(provider) }
+    /// Custom providers can decide too (each one's models are offered under its own section of the
+    /// Decisions picker); custom providers are set up when at least one is saved.
+    static func canDecide(_ provider: ModelProvider) -> Bool { provider == .custom || ModelAccounts.canChat(provider) }
 
     /// The account's models that can decide: Luna first for an OpenAI API key, then its chat models,
     /// the fast ones first.
@@ -33,8 +33,51 @@ enum AccountDecisions {
         if provider == .openai, model == luna {
             return DeciderSettings(provider: .openai, model: luna).decider(token: ModelKeys.key(.openai) ?? "")
         }
+        if provider == .custom {
+            guard let parsed = CustomProviders.parse(model),
+                  let custom = CustomProviders.provider(parsed.provider),
+                  custom.primary != nil else { return nil }
+            return PromptDecider(name: parsed.model, maxState: 6000, patience: 8) { prompt, instructions in
+                await askCustom(custom, model: parsed.model, prompt: prompt, instructions: instructions)
+            }
+        }
         return PromptDecider(name: model, maxState: 6000, patience: 8) { prompt, instructions in
             await ask(provider, model: model, prompt: prompt, instructions: instructions)
+        }
+    }
+
+    /// One prompt to a custom provider's chosen model through pi, on its primary address and key.
+    /// `id` is the model part of that provider's chat choice (no `custom:<uuid>:` prefix).
+    @MainActor
+    static func askCustom(_ custom: CustomProvider, model id: String, prompt: String, instructions: String) async -> String? {
+        guard let endpoint = custom.primary,
+              let key = CustomProviders.key(custom.id), !key.isEmpty else { return nil }
+        let model = ModelProvider.customModel(id, baseUrl: endpoint.normalized, api: endpoint.sent.piAPI,
+                                              reasoning: nil, piProvider: custom.piProvider)
+        var options = SimpleStreamOptions()
+        options.apiKey = key
+        options.maxTokens = 400
+        options.maxRetries = 0
+        options.timeoutMs = 10_000
+        options.headers = openCodeSessionHeaders(model: model, sessionId: UUID().uuidString, headers: options.headers)
+        options.identity = ClientIdentity(userAgent: .custom("PokiFreeFall/2.0"),
+                                          attribution: .value(ClientAttribution(name: "PokiFreeFall",
+                                                                                  url: "https://github.com/JosssphZhou/poki")))
+        let context = Context(messages: [.user(UserMessage(content: .text(instructions + "\n\n" + prompt)))])
+        do {
+            let reply = try await completeSimple(model: model, context: context, options: options)
+            guard reply.stopReason != .error, reply.stopReason != .aborted else {
+                AppLog.shared.add("decisions", "\(custom.displayName) gave no decision: \(String((reply.errorMessage ?? "").prefix(160)))")
+                return nil
+            }
+            let text = reply.content.compactMap { block -> String? in
+                guard case .text(let content) = block else { return nil }
+                return content.text
+            }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        } catch {
+            AppLog.shared.add("decisions", "\(custom.displayName) gave no decision: \(String(error.localizedDescription.prefix(160)))")
+            return nil
         }
     }
 
