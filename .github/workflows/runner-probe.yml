@@ -1,0 +1,17 @@
+name: Runner Probe
+on: workflow_dispatch
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-27, macos-15-xlarge, macos-26-xlarge]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Report Xcode and SDK
+        run: |
+          sw_vers || true
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version || true
+          xcrun --sdk iphoneos --show-sdk-version || true
