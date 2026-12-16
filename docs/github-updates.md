@@ -46,6 +46,18 @@
 
 ## 验证记录（2026-12-16）
 
+### build 6（DeskDive 式提速 + 完全汉化 + jev 适配）
+- 代码推送：`main` = `e9e24f0e9dd8dab42a71ddc6b79d657bf6771f64`（`perf(i18n,jev): frame/screenshot caching, full zh-Hans, Jev headers (build 6)`）；tag `app-2.0-beta.6` 指向 `e9e24f0`（annotated tag 对象 `df37c187…`）。
+- 仓库可见性：public（匿名 API `private: false`，`default_branch: main`）。
+- Release 核对（匿名 API）：`app-2.0-beta.6`，`draft=false`，`prerelease=true`，资产 `Poki-external-2.0-6.ipa`（111,335,188 字节）与 `SHA256SUMS`（90 字节），状态均为 uploaded。
+- build 6 IPA 校验：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (6) / iOS 18.0 / `group.nz.zheha.pokifreefall`；Widget `nz.zheha.pokifreefall.widgets` / `PokiFreeFall` / 2.0 (6)；无签名；主二进制 228,927,384 字节，含 `stitchcc626/poki-freefall`、`fetch_update`、帧去重中文提示「画面与上一张截图完全相同（未变化），本次不重复附带图片。」与 `x-opencode-session`，不含 `releases.poki.bot`。
+- 图标校验：IPA 内 `AppIcon60x60@2x.png`、`AppIcon76x76@2x~ipad.png` 与源图缩放逐像素一致（MAD 0.000）。
+- 完全汉化校验：IPA 内 `zh-Hans.lproj/Localizable.strings` 共 2940 键；`Perception Model→感知模型`、`Shared with Chat Model→与聊天模型共享`、`Decision API→决策 API`、`Enter Model ID Manually…→手动填写模型 ID…`、`Update with 全能签→使用全能签更新` 等断言通过。本地化审计（Swift 字面量含插值归一）仅剩专名 `Gemini` 与换行/嵌套引号造成的提取误报。
+- `PokiCore` 单测（WSL `swift test --filter DeciderTests`）：28 tests, 0 failures（含新增 `testJevHeadersAndPatienceReachTheRequest`）。
+- 匿名下载验证：`SHA256SUMS` HTTP 200（90 字节）；`Poki-external-2.0-6.ipa` HTTP 200，111,335,188 字节，SHA-256 `8bd9cd949e4de07a7c6a039b6c971de0aa07a4fa8bd29c9acad045b400e8782e`，与 `SHA256SUMS` 一致（`ANON_DOWNLOAD_OK`）。
+- 真实 `release::latest()` / `release::fetch`（`desktop/core/examples/verify_update.rs`，匿名 GitHub API）：`RELEASE tag=app-2.0-beta.6 version=2.0 build=6 prerelease=true source=Github ipa_name=Poki-external-2.0-6.ipa notice=None`；`NEWER_THAN_2_0_5=true`；`DOWNLOADED ipa=…/cache/app-2.0-beta.6/Poki-external-2.0-6.ipa bytes=111335188 sha256=8bd9cd949e4de07a7c6a039b6c971de0aa07a4fa8bd29c9acad045b400e8782e signing=None`；`UPDATE_CHECK_AND_FETCH_OK`。
+- 示例断言已更新为 build 6（`verify_update.rs` / `verify_fetch.rs`）。
+- 未实测项（无真机环境）：真机界面上截图预算/同画面去重/简中显示与 jev 实际请求的头与超时表现；已由构建、内嵌资源断言、`DeciderTests` 与匿名 Release 下载校验覆盖。
 ### build 5（模型拉取选择 + 全能签更新）
 - 代码推送：`main` = `d5648cf39d7eee96cd3a7490d9c75df1d7450cf0`（`feat(models,updates): fetch model lists and add 全能签 update path (build 5)`）；tag `app-2.0-beta.5` 指向 `d5648cf`（annotated tag 对象 `9f9a9ea5…`）。
 - 仓库可见性：public（匿名 API `private: false`，`default_branch: main`）。
