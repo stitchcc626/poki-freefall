@@ -48,6 +48,19 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 1）
+
+### 3.0 build 1（下载整体进度 / 取消 / 续传 / 手动选源）
+- 代码推送：`main` 功能提交 `eff67d8`（`feat(updates): overall download progress, cancel, resume and manual source pick (3.0 build 1)`）与续传修正 `eaf15bd`（`fix(updates): resume from on-disk bytes when the host ignores Range (3.0 build 1)`）；tag `app-3.0-beta.1` 指向 `eaf15bd`；GitHub 与 Gitee 均已推送 main 与 tag。
+- GitHub Release（匿名 API）：`app-3.0-beta.1`，`draft=false`，`prerelease=true`，资产 `Poki-external-3.0-1.ipa`（111,558,961 字节）与 `SHA256SUMS`（90 字节）。
+- Gitee Release（匿名 API）：`app-3.0-beta.1`，`prerelease=true`；资产 `Poki-external-3.0-1.ipa.part1`（60,000,000 字节）、`Poki-external-3.0-1.ipa.part2`（51,558,961 字节）、`SHA256SUMS`；分片按序拼接与 GitHub 完整 IPA 逐字节一致。
+- IPA 校验（`verify-build30-ipa.py` → `BUILD30_IPA_VERIFY_OK`）：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 3.0 (1)；Widget 3.0 (1)；无签名；图标 MAD 0.000；`Assets.car` 与 `ReleaseNotes.json`（7 个版本，含 `app-3.0-beta.1` 说明）均在；`zh-Hans` 2979 键（新增 Download Source/Cancel Download/Download Progress 等）；主二进制含 `fetch_update`、`list_releases`、`fetch_release`、`cancel_download`、`task-logs` 等标记。
+- release 单测：`cargo test -p poki-setup-core --no-default-features release::tests` 19 passed, 0 failed（新增 `manual_source_pick_and_overall_package_progress_are_explicit`、`cancelled_fetch_keeps_partials_and_the_next_call_resumes_and_verifies`、`checksum_mismatch_removes_partial_files_so_a_retry_starts_clean`）。
+- 真实网络下载控制验证（`desktop/core/examples/verify_download_control.rs`，手动 Gitee 源）：`PICKED tag=app-3.0-beta.1 version=3.0 build=1 source=Gitee parts=2`；下载到整体进度 8% 时取消 → `CANCELLED at overall_fraction=0.080 final_ipa_exists=false`，保留 `Poki-external-3.0-1.ipa.part1.download`；再次下载 → `RESUMED from_overall_fraction=0.080 highest=1.000`，结束后 SHA-256 校验通过（`VERIFIED sha256=ba82bfe6…3726`），`DOWNLOAD_CONTROL_VERIFY_OK`。（Gitee CDN 忽略 Range 返回 200：客户端保留磁盘已有字节并跳过响应流前 N 字节后继续追加，进度与半成品均从断点延续。）
+- 匿名双源下载校验（`verify-release-build30.py`）：GitHub 完整 IPA 与 Gitee part1+part2 拼接后均为 111,558,961 字节、SHA-256 `ba82bfe6818fa8590da40291fc127658bd2ee52458623e6e23099aaf70cc3726`；`ANON_DUAL_SOURCE_OK`。
+- 真实客户端示例（WSL examples）：`verify_update` → `RELEASE tag=app-3.0-beta.1 version=3.0 build=1 source=Github`、`NEWER_THAN_2_0_8=true`、`UPDATE_CHECK_AND_FETCH_OK`；`verify_gitee` → `parts=2`、`GITEE_FALLBACK_FETCH_OK`；`verify_fetch` → `DIRECT_FETCH_OK`；`LIVE_POKI_CLIENT_VERIFY_OK`。
+- 未实测项（无真机交互环境）：真机版本详情页的进度条/百分比渲染、取消按钮点击、源选择分段控件与分享面板实际呈现；已由构建、单测、真实 release 逻辑示例（含真实取消与续传）与 IPA 内嵌代码/资源断言覆盖。
+
 ## 验证记录（2026-12-17）
 
 ### build 8（任务执行日志 + 版本更新内容 + 历史版本 + 版本回退）

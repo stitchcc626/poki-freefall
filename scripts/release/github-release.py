@@ -25,7 +25,7 @@ def token():
 
 TOKEN = token()
 
-def call(method, url, data=None, content_type="application/json", raw=False, ok=(200, 201)):
+def call(method, url, data=None, content_type="application/json", raw=False, ok=(200, 201, 204)):
     body = data if raw else (None if data is None else json.dumps(data).encode("utf-8"))
     req = urllib.request.Request(url, data=body, method=method)
     req.add_header("Authorization", "Bearer " + TOKEN)
