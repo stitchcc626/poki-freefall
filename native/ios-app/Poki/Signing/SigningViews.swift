@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The Apple Account, optional and out of the way (ESP-222): Poki Setup on a Mac signs Poki, and
 /// signed in here Poki can also renew itself with no computer. Sections of the Apple Account page's Form.
@@ -219,6 +220,28 @@ struct AppleAccountRow: View {
     }
 }
 
+/// Hands a downloaded update IPA to an external signing app (全能签) through the system share
+/// sheet: the app the person picks there signs and installs it. Mirrors MacReceivedDocument's
+/// top-controller presentation so the sheet also anchors correctly on iPad.
+@MainActor
+enum UpdateShareSheet {
+    static func present(_ file: URL) -> Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
+        guard var presenter = window?.rootViewController else { return false }
+        while let next = presenter.presentedViewController { presenter = next }
+        guard !(presenter is UIActivityViewController), !(presenter is UIAlertController),
+              !presenter.isBeingDismissed, !presenter.isBeingPresented, presenter.viewIfLoaded?.window != nil else { return false }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        if let anchor = sheet.popoverPresentationController {
+            anchor.sourceView = presenter.view
+            anchor.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            anchor.permittedArrowDirections = []
+        }
+        presenter.present(sheet, animated: true)
+        return true
+    }
+}
 /// The rows of Signing & Updates. Setup's checklist shows them too.
 struct SigningSection: View {
     @Environment(AppModel.self) private var model
@@ -261,6 +284,11 @@ struct SigningSection: View {
                     TimelineView(.periodic(from: .now, by: 5)) { _ in
                         SignerAction(signer: signer, title: next.kind == "update" ? "Install Update" : "Install Renewal", systemImage: "arrow.down.app") { await signer.install() }
                     }
+                }
+            }
+            if signer.updateAvailable {
+                SignerAction(signer: signer, title: "Update with 全能签", systemImage: "square.and.arrow.up") {
+                    if let url = await signer.fetchUpdateForExternalSigning() { _ = UpdateShareSheet.present(url) }
                 }
             }
             if signer.needsCode {
@@ -310,14 +338,18 @@ struct SigningSection: View {
     }
 
     private var footer: String {
-        if let blocker = signer.updateBlocker { return blocker }
-        if !signer.signedIn { return AppLocalization.text(LocalizedStringResource("Poki Setup on your Mac renews Poki when this iPhone is connected.")) }
-        if signer.next != nil {
-            return model.signingIdle
+        let base: String
+        if let blocker = signer.updateBlocker { base = blocker }
+        else if !signer.signedIn { base = AppLocalization.text(LocalizedStringResource("Poki Setup on your Mac renews Poki when this iPhone is connected.")) }
+        else if signer.next != nil {
+            base = model.signingIdle
                 ? AppLocalization.text(LocalizedStringResource("Installing closes Poki for a moment. Your chats and setup stay."))
                 : (model.signingBusyReason ?? "") + " " + AppLocalization.text(LocalizedStringResource("Install is available when Poki isn’t running a task."))
+        } else {
+            base = AppLocalization.text(LocalizedStringResource("Poki automatically prepares a renewal \(Int(SelfSigner.refreshWithDaysLeft)) days before signing expires, or prepares an update when one is available. Nothing is installed until you tap Install."))
         }
-        return AppLocalization.text(LocalizedStringResource("Poki automatically prepares a renewal \(Int(SelfSigner.refreshWithDaysLeft)) days before signing expires, or prepares an update when one is available. Nothing is installed until you tap Install."))
+        guard signer.updateAvailable else { return base }
+        return base + " " + AppLocalization.text(LocalizedStringResource("Update with 全能签 downloads the unsigned IPA and opens the share sheet; choose 全能签 there to sign and install it without an Apple Account."))
     }
 }
 

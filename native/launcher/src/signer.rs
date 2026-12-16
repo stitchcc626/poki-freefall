@@ -277,6 +277,13 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
             let r = release::latest().await?;
             Ok(json!({"tag": r.tag, "version": r.version, "build": r.build, "channel": r.channel.id(), "published_at": r.published_at, "notes": r.notes, "source": r.source, "source_notice": r.source_notice}))
         }
+        // The newest unsigned release IPA, downloaded and checked against SHA256SUMS without any
+        // Apple Account: what an external signing app (全能签) imports. Nothing is signed or installed.
+        "fetch_update" => {
+            let r = release::latest().await?;
+            let (ipa, _signing) = release::fetch(&r, &reporter).await?;
+            Ok(json!({"tag": r.tag, "version": r.version, "build": r.build, "ipa_name": r.ipa_name, "ipa": ipa.to_string_lossy()}))
+        }
         "udid" => {
             let phone: Phone = serde_json::from_value(request.clone()).map_err(|e| fail(e.to_string(), "config"))?;
             let mut device = phone.open().await?;

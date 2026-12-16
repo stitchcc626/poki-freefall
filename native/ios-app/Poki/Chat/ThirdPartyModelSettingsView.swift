@@ -14,6 +14,12 @@ struct ThirdPartyModelSettingsView: View {
     @State private var status: String?
     @State private var testing = false
     @State private var version = ModelKeys.saved
+    @State private var models: [String] = []
+    @State private var loadingModels = false
+    @State private var modelsProblem: String?
+    @State private var showingModelPicker = false
+    @State private var manualEntry = false
+    @State private var manualName = ""
 
     var body: some View {
         let _ = version
@@ -36,6 +42,19 @@ struct ThirdPartyModelSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in
             version = ModelKeys.saved
         }
+        .sheet(isPresented: $showingModelPicker) {
+            CustomModelPicker(models: models, selection: $modelName)
+        }
+        .alert("Enter Model ID", isPresented: $manualEntry) {
+            TextField("Model ID", text: $manualName)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Use") { modelName = manualName.trimmingCharacters(in: .whitespacesAndNewlines) }
+        } message: {
+            Text("Enter the model’s ID as the service names it.")
+        }
+        .task { await loadModels() }
     }
 
     @ViewBuilder private var sharedSection: some View {
@@ -58,10 +77,38 @@ struct ThirdPartyModelSettingsView: View {
 
     private var modelSection: some View {
         Section {
-            TextField("Model ID", text: $modelName)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("thirdparty.\(use.rawValue).model")
+            Button { showingModelPicker = true } label: {
+                HStack {
+                    Text("Model")
+                    Spacer()
+                    if loadingModels {
+                        ProgressView()
+                    } else {
+                        Text(verbatim: modelName.isEmpty ? AppLocalization.text("Choose a Model") : modelName)
+                            .foregroundStyle(modelName.isEmpty ? Color(.secondaryLabel) : Color(.label))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            }
+            .disabled(loadingModels || models.isEmpty)
+            .accessibilityIdentifier("thirdparty.\(use.rawValue).model")
+            if let modelsProblem {
+                Text(verbatim: modelsProblem)
+                    .font(.allo(.footnote))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .accessibilityIdentifier("thirdparty.\(use.rawValue).modelsProblem")
+            }
+            Button(loadingModels ? "Reading the Model List…" : "Refresh Model List") {
+                Task { await loadModels() }
+            }
+            .disabled(loadingModels)
+            .accessibilityIdentifier("thirdparty.\(use.rawValue).refreshModels")
+            Button("Enter Model ID Manually…") {
+                manualName = modelName
+                manualEntry = true
+            }
+            .accessibilityIdentifier("thirdparty.\(use.rawValue).manualModel")
             Picker("Reasoning", selection: $reasoningMode) {
                 Text("Automatic").tag(0)
                 Text("On").tag(1)
@@ -80,12 +127,32 @@ struct ThirdPartyModelSettingsView: View {
             Text(use == .decision ? "Decision Model" : "Perception Model").settingsHeader()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Enter the model ID as the chat provider names it. Reasoning is independent for this use.")
+                Text("The model is chosen from the list the shared chat connection offers. Refresh after switching the chat model or its key; enter an ID manually only when the service offers no model list.")
                 if use == .decision {
                     Text(formatFooter)
                 }
             }
             .settingsFooter()
+        }
+    }
+
+    @MainActor private func loadModels() async {
+        guard !loadingModels else { return }
+        loadingModels = true
+        modelsProblem = nil
+        defer { loadingModels = false }
+        do {
+            let ids = try await ThirdPartyModels.availableModelIDs()
+            models = ids
+            if ids.isEmpty { modelsProblem = AppLocalization.text("The service returned no models. Enter a model ID manually.") }
+        } catch is CancellationError {
+            return
+        } catch let error as ModelCatalog.DiscoveryError {
+            models = []
+            modelsProblem = error.message
+        } catch {
+            models = []
+            modelsProblem = error.localizedDescription
         }
     }
 

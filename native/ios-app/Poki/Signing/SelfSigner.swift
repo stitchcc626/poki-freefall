@@ -66,6 +66,15 @@ final class SelfSigner {
         let source_notice: String?
     }
 
+    /// The unsigned update IPA the launcher downloaded and checked against SHA256SUMS, for 全能签.
+    struct FetchedUpdate: Decodable, Equatable {
+        let tag: String
+        let version: String
+        let build: String
+        let ipa_name: String
+        let ipa: String
+    }
+
     /// Prepare a fresh build when the installed profile has this many days left or fewer.
     static let refreshWithDaysLeft: Double = 3
     /// Home warns, and a notification reminds once a day, when the installed profile has this many days left.
@@ -210,7 +219,7 @@ final class SelfSigner {
     /// Why Poki cannot download the update by itself, when it cannot. Nil when it can.
     var updateBlocker: String? {
         guard updateNotReady else { return nil }
-        if !signedIn { return AppLocalization.text(LocalizedStringResource("Sign in to your Apple Account so Poki can download updates automatically, or update Poki using Poki Setup on your Mac.")) }
+        if !signedIn { return AppLocalization.text(LocalizedStringResource("Sign in to your Apple Account so Poki can download updates automatically, update with 全能签 without an account, or update Poki using Poki Setup on your Mac.")) }
         if phone() == nil { return unreachable }
         return nil
     }
@@ -527,6 +536,25 @@ final class SelfSigner {
         if updateNotReady { await prepare(kind: "update") }
         guard !updateNotReady, ready["update"] != nil, lastError == nil else { return }
         await install()
+    }
+
+    /// Downloads the newest unsigned release IPA for an external signing app such as 全能签:
+    /// works without an Apple Account, checks the file against the release's SHA256SUMS, and
+    /// leaves signing and installing to that app (the system share sheet hands it the file).
+    /// Returns the local file URL when the download is ready.
+    func fetchUpdateForExternalSigning() async -> URL? {
+        guard updateAvailable, latest != nil, working == nil, installFinish == .idle else { return nil }
+        var downloaded: URL?
+        await run(AppLocalization.text(LocalizedStringResource("Downloading the update for 全能签"))) {
+            let fetched = try await self.decode(FetchedUpdate.self, ["op": "fetch_update"])
+            let url = URL(fileURLWithPath: fetched.ipa)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw SignerError(message: AppLocalization.text(LocalizedStringResource("Poki couldn’t download the update. Check your internet connection and try again.")), code: "")
+            }
+            downloaded = url
+        }
+        guard lastError == nil else { return nil }
+        return downloaded
     }
 
     func isNewer(_ rel: Release) -> Bool { isNewer(version: rel.version, build: rel.build) }

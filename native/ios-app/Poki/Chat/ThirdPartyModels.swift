@@ -228,6 +228,54 @@ enum ThirdPartyModels {
         }
     }
 
+    /// Model IDs the shared chat connection offers for an auxiliary use. A Custom Endpoint lists
+    /// its models live through its `/models` endpoint; built-in providers use their catalog after a
+    /// refresh when the key allows. Only IDs are returned; the key stays in Keychain and is sent to
+    /// the shared connection's own service.
+    @MainActor static func availableModelIDs(storage: PokiStorage = .live) async throws -> [String] {
+        guard let connection = SharedChatConfig.current(in: storage) else {
+            throw ThirdPartyModelError.noSharedConnection
+        }
+        if let custom = connection.customProvider, let endpoint = custom.primary {
+            let key = CustomProviders.key(custom.id, storage: storage)
+            var failure: Error = ModelCatalog.DiscoveryError.invalidAddress
+            for address in modelListAddresses(endpoint.normalized) {
+                do {
+                    let ids = try await ModelCatalog.fetchCustomIDs(address: address, key: key)
+                    let sorted = Array(Set(ids.filter { !$0.isEmpty })).sorted()
+                    if !sorted.isEmpty { return sorted }
+                    failure = ModelCatalog.DiscoveryError.malformed
+                } catch is CancellationError { throw CancellationError() }
+                catch let error as ModelCatalog.DiscoveryError {
+                    failure = error
+                    switch error {
+                    case .network, .server, .transport: continue
+                    default: break
+                    }
+                    break
+                } catch { failure = error; break }
+            }
+            throw failure
+        }
+        guard connection.chatModel != nil else { throw ThirdPartyModelError.noSharedConnection }
+        // Built-in providers: ask the provider for a fresh list when the key allows; even when the
+        // refresh is refused, the models already kept for the provider remain selectable.
+        _ = try? await ModelCatalog.refresh(connection.provider, storage: storage)
+        let ids = ModelCatalog.all(connection.provider, storage: storage).map(\.id)
+        return Array(Set(ids)).sorted()
+    }
+
+    /// The shared chat base URL, plus OpenCode Go's `/v1` model list when the shared chat base is
+    /// its `/openai/v1` address (Go serves its list beside, not under, that prefix).
+    static func modelListAddresses(_ base: String) -> [String] {
+        var addresses = [base]
+        if let range = base.range(of: "/openai/v1", options: [.backwards, .caseInsensitive]) {
+            let alternate = String(base[..<range.lowerBound]) + "/v1"
+            if alternate != base { addresses.append(alternate) }
+        }
+        return addresses
+    }
+
     /// A one-request health check for the settings page; the key is never shown.
     @MainActor static func test(_ use: ThirdPartyModelUse, storage: PokiStorage = .live) async -> String {
         guard let config = config(for: use, storage: storage), config.isValid else {
@@ -259,10 +307,12 @@ enum ThirdPartyModels {
 
 enum ThirdPartyModelError: LocalizedError {
     case invalidConfig
+    case noSharedConnection
 
     var errorDescription: String? {
         switch self {
         case .invalidConfig: AppLocalization.text("Enter a model ID.")
+        case .noSharedConnection: AppLocalization.text("Choose a chat model and add its API key first.")
         }
     }
 }

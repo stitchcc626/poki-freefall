@@ -211,3 +211,14 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - GitHub Release：tag `app-2.0-beta.4`（prerelease），资产 `Poki-external-2.0-4.ipa` 与 `SHA256SUMS`；发布 URL `https://github.com/stitchcc626/poki-freefall/releases/tag/app-2.0-beta.4`。
 - 验证：build 4 IPA 细项校验通过（主 App / Widget 均为 `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (4)，arm64 无签名；主二进制 228,642,176 字节；图标 MAD 0.000）；发布与更新检查核对见 `docs/github-updates.md`。
 
+## 12. 模型拉取选择与全能签更新（build 5）
+
+- 模型拉取选择：
+  - `ThirdPartyModels.availableModelIDs(storage:)` 从共享聊天连接拉取模型 ID：Custom Endpoint 使用其主地址与 Key 调 `ModelCatalog.fetchCustomIDs(address:key:)`（OpenCode Go 的 `…/openai/v1` 聊天基地址会追加 `…/v1/models` 回退）；内置 provider 先尝试 `ModelCatalog.refresh`，再取 `ModelCatalog.all` 目录。错误按 `ModelCatalog.DiscoveryError.message` 呈现。
+  - `ThirdPartyModelSettingsView` 决策/感知模型由手动 TextField 改为 `Model` 选择行：打开可搜索模型选择表（复用 `CustomModelPicker`），提供 `Refresh Model List` 与加载/错误提示；`Enter Model ID Manually…` 作为服务不提供模型列表时的兜底。
+- 全能签更新：
+  - `native/launcher/src/signer.rs` 新增 `fetch_update` op：`release::latest()` + `release::fetch()`（下载并校验 `SHA256SUMS`，不登录、不签名），返回 `{tag, version, build, ipa_name, ipa}`。
+  - `SelfSigner.fetchUpdateForExternalSigning()` 调用该 op 并返回本地 IPA URL；`SigningSection` 在 `updateAvailable` 时显示 `Update with 全能签`，经 `UpdateShareSheet`（`UIActivityViewController`，含 iPad popover 锚点）弹出系统分享面板，由用户选择全能签签名安装。
+  - 原有 Apple 账户更新路径（Sign In / Download and Install Update / Install Update）与更新检查逻辑不变；未登录时的 blocker/footer 文案补充全能签途径。
+- 版本：`CURRENT_PROJECT_VERSION = 5`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-5.ipa`。
+- 验证：build 5 IPA 校验与发布记录见 `docs/github-updates.md`。

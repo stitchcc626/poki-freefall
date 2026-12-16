@@ -6,12 +6,12 @@
 - 更新实现只认此仓库：`desktop/core/src/release.rs` 中 `DEFAULT_REPO = "stitchcc626/poki-freefall"`，`repo()` 不再读取 `POKI_RELEASE_REPO` 覆盖；`list()` 直接调用 GitHub Releases API（`https://api.github.com/repos/stitchcc626/poki-freefall/releases`），不读取 R2 `releases.poki.bot` 目录。`config/release-source.json` 保持空值。
 
 ## 版本与 Release 约定
-- 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）。
-- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 4`。
-- 最新更新：Git tag `app-2.0-beta.4`（prerelease）；GitHub Release 资产：
-  - `Poki-external-2.0-4.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (4)，App 图标为蓝色 S 标志）
+- 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）；`output/Poki-external-2.0-4.ipa`（2.0 build 4，Release `app-2.0-beta.4`）。
+- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 5`。
+- 最新更新：Git tag `app-2.0-beta.5`（prerelease）；GitHub Release 资产：
+  - `Poki-external-2.0-5.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (5)：模型设置改为拉取选择；Signing & Updates 新增“Update with 全能签”无账户更新入口；App 图标为蓝色 S 标志）
   - `SHA256SUMS`（`sha256sum` 格式，列出上述 IPA）
-- 更新选择逻辑：`release::latest()` 读取 GitHub Releases，`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-4.ipa` 被解析为 version `2.0`、build `4`。App 的 `SelfSigner.isNewer` 对 2.0 (3) 与 2.0 (2) 返回 true。`Poki-signing.zip` 为可选资产，本次未提供，更新签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
+- 更新选择逻辑：`release::latest()` 读取 GitHub Releases，`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-5.ipa` 被解析为 version `2.0`、build `5`。App 的 `SelfSigner.isNewer` 对 2.0 (4)、(3)、(2) 返回 true。`Poki-signing.zip` 为可选资产，本次未提供，更新签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
 
 ## 发布步骤（可重复）
 1. 更新版本：修改 `native/ios-app/project-base.yml` 的 `CURRENT_PROJECT_VERSION`（以及需要时的 `MARKETING_VERSION`）。
@@ -40,8 +40,9 @@
 - 若改回 private，匿名 `api.github.com` 和 `github.com/.../releases/download/...` 会被拒绝；需要给更新器增加鉴权（fine-grained PAT，通过设置/Keychain 提供）或使用自建下载网关。不要将长期 PAT 硬编码进 IPA。
 
 ## 运行时行为
-- 安装的 2.0 (2)/2.0 (3) 打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`，从 `stitchcc626/poki-freefall` 的 Releases 选出 `app-2.0-beta.4`（2.0 build 4）。
+- 安装的旧版本打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`，从 `stitchcc626/poki-freefall` 的 Releases 选出 `app-2.0-beta.5`（2.0 build 5）。
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名。
+- 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
 ## 验证记录（2026-12-16）
 
