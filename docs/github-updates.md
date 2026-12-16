@@ -7,13 +7,14 @@
 - Gitee 镜像：https://gitee.com/stitchxin/poki-freefall （public，默认分支 `main`，同步推送 `main` 与版本标签）。Gitee 发行版附件上限 100 MB，IPA 在 Gitee 侧以 `Poki-external-<version>-<build>.ipa.part1`、`.part2` 分片发布；客户端回退 Gitee 时自动下载全部分片、按序拼接并用同一 `SHA256SUMS` 校验完整 IPA。
 
 ## 版本与 Release 约定
-- 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）；`output/Poki-external-2.0-4.ipa`（2.0 build 4，Release `app-2.0-beta.4`）；`output/Poki-external-2.0-5.ipa`（2.0 build 5，Release `app-2.0-beta.5`）。
-- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 7`。
-- 最新更新：Git tag `app-2.0-beta.7`（prerelease）；GitHub Release 资产：
-  - `Poki-external-2.0-7.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (7)：GitHub 主源 + Gitee 回退更新；Gitee 分片自动拼接；保留 build 6 的 DeskDive 式提速、完全汉化、jev 适配）
+- 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）；`output/Poki-external-2.0-4.ipa`（2.0 build 4，Release `app-2.0-beta.4`）；`output/Poki-external-2.0-5.ipa`（2.0 build 5，Release `app-2.0-beta.5`）；`output/Poki-external-2.0-6.ipa`（2.0 build 6，Release `app-2.0-beta.6`）；`output/Poki-external-2.0-7.ipa`（2.0 build 7，Release `app-2.0-beta.7`）。
+- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 8`。
+- 最新更新：Git tag `app-2.0-beta.8`（prerelease）；GitHub Release 资产：
+  - `Poki-external-2.0-8.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (8)：任务执行日志与导出；当前版本更新内容；历史版本更新内容；版本回退（下载校验后交全能签）；保留 build 7 的 GitHub 主源 + Gitee 回退更新）
   - `SHA256SUMS`（`sha256sum` 格式，列出上述 IPA）
-- Gitee Release `app-2.0-beta.7`（同一 tag）：`Poki-external-2.0-7.ipa.part1`、`Poki-external-2.0-7.ipa.part2`、`SHA256SUMS`；part1+part2 拼接与 GitHub 完整 IPA 逐字节一致。
-- 更新选择逻辑：`release::latest()` → `app_list()` 先读 GitHub Releases，GitHub 失败时回退 Gitee（`release.source` 标为 `Github` 或 `Gitee`）；`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-7.ipa` 被解析为 version `2.0`、build `7`。Gitee 分片在解析时合成逻辑资产 `Poki-external-2.0-7.ipa` 并带 `ipa_parts`，`release::fetch` 下载各分片、拼接后按 `SHA256SUMS` 校验整包。App 的 `SelfSigner.isNewer` 对 2.0 (6)、(5)、(4)、(3)、(2) 返回 true。`Poki-signing.zip` 为可选资产，未提供时签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
+- Gitee Release `app-2.0-beta.8`（同一 tag）：`Poki-external-2.0-8.ipa.part1`、`Poki-external-2.0-8.ipa.part2`、`SHA256SUMS`；part1+part2 拼接与 GitHub 完整 IPA 逐字节一致。
+- 更新选择逻辑：`release::latest()` → `app_list()` 先读 GitHub Releases，GitHub 失败时回退 Gitee（`release.source` 标为 `Github` 或 `Gitee`）；`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-8.ipa` 被解析为 version `2.0`、build `8`。Gitee 分片在解析时合成逻辑资产 `Poki-external-2.0-8.ipa` 并带 `ipa_parts`，`release::fetch` 下载各分片、拼接后按 `SHA256SUMS` 校验整包。App 的 `SelfSigner.isNewer` 对 2.0 (7)、(6)、(5)、(4)、(3)、(2) 返回 true。`Poki-signing.zip` 为可选资产，未提供时签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
+- 版本历史与回退（build 8）：`release::history()` 返回全部可安装 Beta 版本（最新在前，含 release notes），`release::by_tag(tag)` 返回指定 tag；launcher op `list_releases` / `fetch_release`；`SelfSigner.loadReleases()` 与 `fetchReleaseForExternalSigning(_:)`；界面见 `ReleaseNotesViews.swift`。`fetch_release` 复用 `release::fetch` 的 SHA256SUMS 校验与 Gitee 分片拼接。
 
 ## 发布步骤（可重复）
 1. 更新版本：修改 `native/ios-app/project-base.yml` 的 `CURRENT_PROJECT_VERSION`（以及需要时的 `MARKETING_VERSION`）。
@@ -42,9 +43,25 @@
 - 若改回 private，匿名 `api.github.com` 和 `github.com/.../releases/download/...` 会被拒绝；需要给更新器增加鉴权（fine-grained PAT，通过设置/Keychain 提供）或使用自建下载网关。不要将长期 PAT 硬编码进 IPA。
 
 ## 运行时行为
-- 安装的旧版本打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`：先读 GitHub `stitchcc626/poki-freefall` 的 Releases，GitHub 不可用时回退 Gitee `stitchxin/poki-freefall`，选出 `app-2.0-beta.7`（2.0 build 7）。
+- 安装的旧版本打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`：先读 GitHub `stitchcc626/poki-freefall` 的 Releases，GitHub 不可用时回退 Gitee `stitchxin/poki-freefall`，选出 `app-2.0-beta.8`（2.0 build 8）。
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
+
+## 验证记录（2026-12-17）
+
+### build 8（任务执行日志 + 版本更新内容 + 历史版本 + 版本回退）
+- 代码推送：`main` = `90290a3`（`feat(logs,releases): task execution logs, release notes, version history and rollback (build 8)`）；tag `app-2.0-beta.8` 指向 `90290a3`；GitHub（stitchcc626/poki-freefall）与 Gitee（stitchxin/poki-freefall）均已推送 main 与 tag，仓库 public。
+- GitHub Release（匿名 API）：`app-2.0-beta.8`，`draft=false`，`prerelease=true`，资产 `Poki-external-2.0-8.ipa`（111,530,999 字节，state=uploaded）与 `SHA256SUMS`（90 字节，state=uploaded）。
+- Gitee Release（匿名 API）：`app-2.0-beta.8`，`prerelease=true`；资产 `Poki-external-2.0-8.ipa.part1`（60,000,000 字节）、`Poki-external-2.0-8.ipa.part2`（51,530,999 字节）、`SHA256SUMS`（90 字节）；分片按序拼接与 GitHub 完整 IPA 逐字节一致。
+- build 8 IPA 校验（`verify-build8-ipa.py` → `BUILD8_IPA_VERIFY_OK`）：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (8) / iOS 18.0 / `group.nz.zheha.pokifreefall`；Widget `nz.zheha.pokifreefall.widgets` / `PokiFreeFall` / 2.0 (8)；未签名；主二进制 229,579,912 字节，含 `fetch_update`、`list_releases`、`fetch_release`、`task-logs`、`task-execution-log`、`x-opencode-session`、Gitee API/仓库与分片标记，不含 `releases.poki.bot`。
+- 图标与资源：两张松散图标与源图缩放逐像素一致（MAD 0.000）；主 App 与 Widget 的 `Assets.car` 均在包内；内嵌 `ReleaseNotes.json`（含 app-2.0-beta.3 … app-2.0-beta.8 共 6 个版本说明，build 8 说明含「任务执行日志」）；`zh-Hans.lproj/Localizable.strings` 2969 键，新增文案断言（Task Logs/Export Log/Current Version Notes/Version History & Rollback/Roll Back to This Version 等）通过。
+- 匿名双源下载校验（`verify-release-build8.py`，无凭据）：GitHub IPA HTTP 200，111,530,999 字节（41.0 s），SHA-256 `d1b3bed380fdc0a444416ad17e3aede13c6c2d174fcf4eadd95e005d547cbc80`；Gitee `part1` + `part2` HTTP 200，拼接后 111,530,999 字节（59.2 s），SHA-256 相同；两端 `SHA256SUMS` 一致，`SHA_MATCH_LOCAL/GH/GITEE True`，`ANON_DUAL_SOURCE_OK`。
+- 真实客户端示例（WSL 运行编译后的 examples，更新断言到 build 8）：
+  - `verify_update`（GitHub 主源）：`RELEASE tag=app-2.0-beta.8 version=2.0 build=8 prerelease=true source=Github ipa_name=Poki-external-2.0-8.ipa`；`NEWER_THAN_2_0_7=true`；`DOWNLOADED … bytes=111530999 sha256=d1b3bed380fdc0a444416ad17e3aede13c6c2d174fcf4eadd95e005d547cbc80 signing=None`；`UPDATE_CHECK_AND_FETCH_OK`。
+  - `verify_gitee`（Gitee 回退分片）：`GITEE_RELEASE tag=app-2.0-beta.8 version=2.0 build=8 source=Gitee ipa_name=Poki-external-2.0-8.ipa parts=2`；`GITEE_DOWNLOADED … bytes=111530999 sha256=d1b3bed3…cbc80 signing=None`；`GITEE_FALLBACK_FETCH_OK`；总结果 `LIVE_POKI_CLIENT_VERIFY_OK`。
+- release 单测：WSL `cargo test -p poki-setup-core --no-default-features release::tests` 16 passed, 0 failed（含新增 `history_lists_installable_betas_newest_first_with_notes`）。
+- 本地化审计：`l10n-audit.py` 只命中队列标签字符串（非文案），新增界面文案全部在 xcstrings 中。
+- 未实测项（无真机交互环境）：真机上的任务日志页列表/详情/分享导出、版本说明页与回退按钮的实际点击与分享面板呈现、真机回退下载耗时；已由构建、单测、IPA 内嵌代码/资源断言、匿名双源下载与真实 release 逻辑示例覆盖。
 
 ## 验证记录（2026-12-16）
 
