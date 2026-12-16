@@ -6,29 +6,31 @@
 - 更新实现只认此仓库：`desktop/core/src/release.rs` 中 `DEFAULT_REPO = "stitchcc626/poki-freefall"`，`repo()` 不再读取 `POKI_RELEASE_REPO` 覆盖；`list()` 直接调用 GitHub Releases API（`https://api.github.com/repos/stitchcc626/poki-freefall/releases`），不读取 R2 `releases.poki.bot` 目录。`config/release-source.json` 保持空值。
 
 ## 版本与 Release 约定
-- 当前交付版：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）。
-- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 3`。
-- 首个更新：Git tag `app-2.0-beta.3`（prerelease）；GitHub Release 资产：
-  - `Poki-external-2.0-3.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (3)）
+- 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）。
+- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 4`。
+- 最新更新：Git tag `app-2.0-beta.4`（prerelease）；GitHub Release 资产：
+  - `Poki-external-2.0-4.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，2.0 (4)，App 图标为蓝色 S 标志）
   - `SHA256SUMS`（`sha256sum` 格式，列出上述 IPA）
-- 更新选择逻辑：`release::latest()` 读取 GitHub Releases，`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-3.ipa` 被解析为 version `2.0`、build `3`。App 的 `SelfSigner.isNewer` 对 2.0 (2) 返回 true。`Poki-signing.zip` 为可选资产，本次未提供，更新签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
+- 更新选择逻辑：`release::latest()` 读取 GitHub Releases，`Channel::Beta` 接受 `app-*` 的 Beta/Stable 标签；`Poki-external-2.0-4.ipa` 被解析为 version `2.0`、build `4`。App 的 `SelfSigner.isNewer` 对 2.0 (3) 与 2.0 (2) 返回 true。`Poki-signing.zip` 为可选资产，本次未提供，更新签名走默认 entitlements（app group 由签名流程按 IPA 的 .entitlements 请求）。
 
 ## 发布步骤（可重复）
 1. 更新版本：修改 `native/ios-app/project-base.yml` 的 `CURRENT_PROJECT_VERSION`（以及需要时的 `MARKETING_VERSION`）。
-2. 本地 WSL 构建并打包：`wsl-build.sh sync` → `assets` → `stubcodex` → `xcodegen` → `xcodegen2` → `fixcrlf` → `launcher`（若改动了 `desktop/core` 或 `native/launcher`）→ `build3` → `package3`；产物保留在 `output/`。
+2. 本地 WSL 构建并打包：`wsl-build.sh sync` → `assets` → `stubcodex` → `xcodegen` → `xcodegen2` → `fixcrlf` → `launcher`（若改动了 `desktop/core` 或 `native/launcher`）→ `build3` → `package4`（新 build 时按号调整打包步骤）；产物保留在 `output/`。
+   - App 图标源：`docs/images/poki-app-icon.png`（1024×1024 RGB PNG），由 `scripts/make-assets-linux.py` 复制进 `AppIcon.appiconset`（同时生成应用内 `PokiIcon`）。
+   - 注意：x86sim 的 Linux `actool` 27.2 在生成松散图标 PNG（`AppIcon60x60@2x.png`、`AppIcon76x76@2x~ipad.png`）时，`downsampleRGBA` 解预乘多乘了一次 255，输出会变青/白（旧版纯白图标即由此产生，应用图标在真机走 `Assets.car` 的 `CFBundleIconName=AppIcon` 路径不受影响）。本地构建后用 `scripts/make-loose-icons.py` 生成正确的 120/152 PNG 并覆盖 app 包内这两个文件，再执行打包（`package4`）。
 3. 生成 `SHA256SUMS`（仅包含要发布的 IPA）：
    ```sh
-   sha256sum Poki-external-2.0-3.ipa > SHA256SUMS
+   sha256sum Poki-external-2.0-4.ipa > SHA256SUMS
    ```
 4. 提交并推送：`git add -A && git commit -m "..." && git push origin HEAD:main`。
-5. 打标签并推送：`git tag -a app-2.0-beta.3 <commit> -m "PokiFreeFall 2.0 (build 3)" && git push origin refs/tags/app-2.0-beta.3`。
+5. 打标签并推送：`git tag -a app-2.0-beta.4 <commit> -m "PokiFreeFall 2.0 (build 4)" && git push origin refs/tags/app-2.0-beta.4`。
 6. 发布 Release（脚本从 `GITHUB_TOKEN` 或 `~/.dsh/github-ios.json` 读取 token，不打印）：
    ```sh
    python scripts/release/github-release.py publish \
      --owner stitchcc626 --repo poki-freefall \
-     --tag app-2.0-beta.3 --title "PokiFreeFall 2.0 (build 3)" \
-     --notes-file docs/releases/app-2.0-beta.3.md --prerelease \
-     --asset ../../output/Poki-external-2.0-3.ipa --sums ../../output/SHA256SUMS
+     --tag app-2.0-beta.4 --title "PokiFreeFall 2.0 (build 4)" \
+     --notes-file docs/releases/app-2.0-beta.4.md --prerelease \
+     --asset ../../output/Poki-external-2.0-4.ipa --sums ../../output/SHA256SUMS
    ```
    仓库若仍为 private：`python scripts/release/github-release.py make-public --owner stitchcc626 --repo poki-freefall`。
 7. 验证更新检查与下载（真实 `release.rs` 逻辑）：在 WSL 运行 `desktop/core/examples/verify_update.rs`（`cargo run -p poki-setup-core --no-default-features --example verify_update`）。
@@ -38,11 +40,15 @@
 - 若改回 private，匿名 `api.github.com` 和 `github.com/.../releases/download/...` 会被拒绝；需要给更新器增加鉴权（fine-grained PAT，通过设置/Keychain 提供）或使用自建下载网关。不要将长期 PAT 硬编码进 IPA。
 
 ## 运行时行为
-- 安装的 2.0 (2) 打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`，从 `stitchcc626/poki-freefall` 的 Releases 选出 `app-2.0-beta.3`（2.0 build 3）。
+- 安装的 2.0 (2)/2.0 (3) 打开 Settings › Signing & Updates 时，`SelfSigner` 调用 launcher 的 `check_update` → `poki-setup-core::release::latest()`，从 `stitchcc626/poki-freefall` 的 Releases 选出 `app-2.0-beta.4`（2.0 build 4）。
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名。
 
 ## 验证记录（2026-12-16）
 
+### build 4（App 图标更新）
+(待发布后补齐)
+
+### build 3（历史记录）
 - 代码推送：`main` = `adb701b2c891fae3742bdb12d6ea64c923638030`（首个变更提交 `c182c2dc4f9e5d8fa1c519807b885b49860ded34`）；tag `app-2.0-beta.3` 指向 `c182c2d`。
 - 仓库可见性：public（`GET /repos/stitchcc626/poki-freefall` → `private: false`）。
 - Release 核对（带凭据 API，仅用于发布核对）：`app-2.0-beta.3`，`draft=false`，`prerelease=true`，资产 `Poki-external-2.0-3.ipa`（113,816,917 字节）与 `SHA256SUMS`（90 字节）。

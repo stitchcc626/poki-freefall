@@ -202,3 +202,12 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - GitHub Release：tag `app-2.0-beta.3`（prerelease），资产 `Poki-external-2.0-3.ipa` 与 `SHA256SUMS`；发布 URL `https://github.com/stitchcc626/poki-freefall/releases/tag/app-2.0-beta.3`。
 - 发布工具：`scripts/release/github-release.py`（支持 `make-public` / `publish`，token 取自 `GITHUB_TOKEN` 或 `~/.dsh/github-ios.json`，不打印）；`desktop/core/examples/verify_update.rs` 与 `verify_fetch.rs` 用于真实更新检查与下载校验；详见 `docs/github-updates.md`。
 - 验证：`release::fetch` 直连 Release 下载 IPA 并通过 `SHA256SUMS` 校验（`DIRECT_FETCH_OK`，缓存文件 sha256 与上值一致）；`release::latest()` 匿名调用真实 GitHub API 识别到 `app-2.0-beta.3`（version 2.0、build 3、source=Github、notice=None），判定比 2.0(2) 新并下载校验通过（`UPDATE_CHECK_AND_FETCH_OK`）；详见 `docs/github-updates.md`。
+
+## 11. App 图标更新与 build 4 发布
+
+- 图标源：`docs/images/poki-app-icon.png` 替换为新的蓝色 S 标志（1254×1254 原始图经 Pillow LANCZOS 缩放并保存为 1024×1024 RGB PNG）；`scripts/make-assets-linux.py` 将其用于 `AppIcon.appiconset`（浅色与深色外观同图）及应用内 `PokiIcon`（192px）。
+- 版本：`native/ios-app/project-base.yml` 的 `CURRENT_PROJECT_VERSION = 4`（`MARKETING_VERSION = 2.0`）；产物 `output/Poki-external-2.0-4.ipa`（111,270,886 字节，SHA-256 `01c857b7f011e273831fc01d60ea1d0c2c04df43e397a6956dcfe84a917103dc`，arm64 无签名）。
+- 松散图标修复：x86sim Linux actool 27.2 的 `SingleSizeIcon.downsampleRGBA` 解预乘多乘 255，生成的 `AppIcon60x60@2x.png` / `AppIcon76x76@2x~ipad.png` 颜色被钳为青/白；本地构建后用 `scripts/make-loose-icons.py` 以源图 LANCZOS 生成 120/152 PNG 覆盖 app 包再打包。IPA 内两个松散图标与源图缩放结果逐像素一致（MAD 0.000）。`Assets.car` 的图标 rendition 由预乘 BGRA 直写路径生成，不受该 bug 影响；`Info.plist` 的 `CFBundleIconName = AppIcon` 指向 `Assets.car`。
+- GitHub Release：tag `app-2.0-beta.4`（prerelease），资产 `Poki-external-2.0-4.ipa` 与 `SHA256SUMS`；发布 URL `https://github.com/stitchcc626/poki-freefall/releases/tag/app-2.0-beta.4`。
+- 验证：build 4 IPA 细项校验通过（主 App / Widget 均为 `nz.zheha.pokifreefall` / `PokiFreeFall` / 2.0 (4)，arm64 无签名；主二进制 228,642,176 字节；图标 MAD 0.000）；发布与更新检查核对见 `docs/github-updates.md`。
+
