@@ -802,25 +802,41 @@ async fn download_resumable(
     }
     let res = res.error_for_status()?;
     let resuming = existing > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
-    let mut file = if resuming {
+    // A host that ignores Range (Gitee's download CDN) answers 200 with the whole file. The
+    // bytes already on disk stay; the leading `existing` bytes of this stream are skipped and
+    // the rest is appended, so the partial file continues instead of starting over.
+    let skipping = existing > 0 && !resuming;
+    let mut file = if existing > 0 {
         tokio::fs::OpenOptions::new().append(true).open(to).await?
     } else {
-        // A fresh file, or the host ignored Range and sent the whole file again.
         tokio::fs::File::create(to).await?
     };
-    let mut got = if resuming { existing } else { 0 };
+    let mut got = existing;
+    let mut skip = if skipping { existing } else { 0 };
     let mut stream = res.bytes_stream();
     let mut cancelled = false;
     while let Some(chunk) = stream.next().await {
         if cancel() { cancelled = true; break; }
         let chunk = chunk?;
-        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await?;
-        got += chunk.len() as u64;
+        let bytes: &[u8] = if skip > 0 {
+            if (chunk.len() as u64) <= skip { skip -= chunk.len() as u64; continue; }
+            let rest = &chunk[skip as usize..];
+            skip = 0;
+            rest
+        } else { &chunk };
+        tokio::io::AsyncWriteExt::write_all(&mut file, bytes).await?;
+        got += bytes.len() as u64;
         report(got);
     }
     let _ = tokio::io::AsyncWriteExt::flush(&mut file).await;
     drop(file);
     if cancelled { return Err(Error::msg(CANCELLED)); }
+    if skip > 0 {
+        // The whole answer was shorter than the bytes already on disk: the file on the host
+        // changed. Start this file over from zero.
+        let _ = std::fs::remove_file(to);
+        return Box::pin(download_resumable(url, to, reporter, step, done, total, part_size, cancel)).await;
+    }
     Ok(())
 }
 

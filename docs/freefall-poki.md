@@ -268,7 +268,7 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
   - launcher 新增 `cancel_download` op，设置 `CANCEL_DOWNLOAD` 原子标记；`fetch_release` 在开始前复位该标记，并把 `|| CANCEL_DOWNLOAD.load(...)` 作为 cancel 回调传入 `release::fetch_with`。下载循环在每次请求/每个块之间检查，命中即返回 `release::CANCELLED`，launcher 映射为 `{ok:false, code:"cancelled", message:"The update download was cancelled."}`。
   - 取消/中断只留下 `.part` 与 `.partN.download` 分片文件，最终 IPA 路径只在校验通过后由 `rename` 写入；半成品永远不会成为最终包。
 - 续传：
-  - `download_resumable` 对已存在的分片/半成品发送 `Range: bytes=<已有长度>-` 并追加写入（206）；服务器忽略 Range 返回 200 时重新覆盖写入；416 时从 0 重来。已完成分片（长度等于探测值）直接复用。
+  - `download_resumable` 对已存在的分片/半成品发送 `Range: bytes=<已有长度>-` 并追加写入（206）；服务器忽略 Range 返回 200 时（Gitee 的下载 CDN 即如此）保留磁盘上已有字节，跳过响应流前 `existing` 字节后继续追加剩余部分（进度从已有值继续，不从头写起，也不重新创建半成品）；416 时从 0 重来；流比已有字节还短（远端文件变化）时删除后重下。已完成分片（长度等于探测值）直接复用。
   - 续传（或重新下载）完成后仍按 SHA256SUMS 校验整包；校验失败删除 `.part` 与全部分片文件，返回 "checksum" 错误，Swift 端映射为明确中文提示并允许重新点击下载。
 - 手动选源：
   - `ReleaseSource::parse_pick("auto" | "github" | "gitee")`；`by_tag_from(tag, source)` 在手动指定时只读对应源（不自动回退），默认 `auto` 仍沿用 `app_list()`（GitHub 主源，失败回退 Gitee）。
