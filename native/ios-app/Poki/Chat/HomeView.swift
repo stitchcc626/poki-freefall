@@ -239,11 +239,11 @@ struct PokiHead: View {
                     // not, on iOS 27) and opening it here also retires the hint on the home page.
                     PokiMenu(openModel: openModel, tapped: openDetails, openCustomization: openCustomization,
                              anchor: .below(spacing: 6),
-                             accessibilityLabel: "Poki, " + PokiStatusCopy.word(status),
+                             accessibilityLabel: "PokiFreeFall, " + PokiStatusCopy.word(status),
                              accessibilityIdentifier: "chat.header.details") {
                         // The chevron says the name opens a menu, as a title menu does in the system's apps.
                         HStack(spacing: 3) {
-                            Text(verbatim: "Poki")
+                            Text(verbatim: "PokiFreeFall")
                                 .font(.allo(.caption, .semibold)).foregroundStyle(Color(.label))
                             Image(systemName: "chevron.down")
                                 .font(.caption2.weight(.bold)).imageScale(.small)
@@ -254,7 +254,7 @@ struct PokiHead: View {
                     }
                     .glassSurface(in: Capsule())
                     .glassAppearing()
-                    .accessibilityShowsLargeContentViewer { Text(verbatim: "Poki") }
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: "PokiFreeFall") }
                 }
             }
             .frame(minHeight: 24)
@@ -874,4 +874,3 @@ private struct PillSheet: View {
         }
     }
 }
-

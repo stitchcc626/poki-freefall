@@ -1,4 +1,4 @@
-//! Beta releases from a signed R2 catalog, with GitHub as the network-failure fallback.
+//! Beta releases from this app's GitHub repository (stitchcc626/poki-freefall).
 //! Poki Setup installs the external edition because a team profile cannot sign its built-in tunnel.
 use crate::{Error, Result, Reporter, paths};
 pub use crate::release_catalog::Pin;
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
-pub const DEFAULT_REPO: &str = "JosssphZhou/poki";
+pub const DEFAULT_REPO: &str = "stitchcc626/poki-freefall";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -63,7 +63,7 @@ struct GhAsset {
     pin: Option<Pin>,
 }
 
-pub fn repo() -> String { std::env::var("POKI_RELEASE_REPO").unwrap_or_else(|_| DEFAULT_REPO.into()) }
+pub fn repo() -> String { DEFAULT_REPO.into() }
 
 /// Historical release stages retained for tags and serialized state. Clients select Beta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -212,18 +212,15 @@ async fn github_list() -> Result<Vec<GhRelease>> {
 }
 
 async fn list() -> Result<Vec<GhRelease>> {
-    let (mut list, source, notice) = match crate::release_catalog::read().await {
-        Ok(releases) => (releases.into_iter().map(serde_json::from_value).collect::<std::result::Result<Vec<GhRelease>, _>>()?, ReleaseSource::R2, None),
-        Err(Error::ReleaseUnavailable(notice)) => (github_list().await?, ReleaseSource::Github, Some(notice.to_string())),
-        Err(error) => return Err(error),
-    };
+    // Updates come only from this repository's GitHub Releases. The old signed R2 catalog is not read.
+    let mut list = github_list().await?;
     list.retain(|r| !r.draft && release_channel(r) == Some(Channel::Beta));
     if list.is_empty() {
-        return Err(Error::msg(format!("{}No Beta releases are available. Try again later.", notice.as_deref().map(|n| format!("{n} ")).unwrap_or_default())));
+        return Err(Error::msg("No Beta releases are available. Try again later."));
     }
     for release in &mut list {
-        release.source = source;
-        release.source_notice = notice.clone();
+        release.source = ReleaseSource::Github;
+        release.source_notice = None;
     }
     list.sort_by(|a, b| b.published_at.cmp(&a.published_at));
     Ok(list)

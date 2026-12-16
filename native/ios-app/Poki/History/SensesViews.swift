@@ -17,7 +17,14 @@ struct SensesUseSection: View {
                 Text(verbatim: SensesLocalModel.current?.name ?? AppLocalization.text(LocalizedStringResource("On This iPhone")))
                     .tag(SensesInsightModel.onDevice)
                 Text("Chat Model").tag(SensesInsightModel.chat)
+                Text("Third-Party API").tag(SensesInsightModel.thirdParty)
             }
+            NavigationLink {
+                ThirdPartyModelSettingsView(use: .senses)
+            } label: {
+                Label("Configure Third-Party API", systemImage: "gearshape")
+            }
+            .accessibilityIdentifier("senses.thirdParty.configure")
         } header: {
             Group {
                 SettingsHeader("Use History")
@@ -25,9 +32,14 @@ struct SensesUseSection: View {
             .settingsHeader()
         } footer: {
             Group {
-                Text(LocalizedStringKey(use.insightModel == .onDevice
-                    ? "Poki learns which apps you use and when, and suggests pills for the time of day. A model on this iPhone checks every answer about you and asks you first when it's private. Screen text stays on this iPhone."
-                    : "Poki learns which apps you use and when. Your chat model writes interests and pill ideas from your summaries and screen titles. A model on this iPhone still checks every answer about you and asks you first when it's private."))
+                switch use.insightModel {
+                case .onDevice:
+                    Text("Poki learns which apps you use and when, and suggests pills for the time of day. A model on this iPhone checks every answer about you and asks you first when it's private. Screen text stays on this iPhone.")
+                case .chat:
+                    Text("Poki learns which apps you use and when. Your chat model writes interests and pill ideas from your summaries and screen titles. A model on this iPhone still checks every answer about you and asks you first when it's private.")
+                case .thirdParty:
+                    Text("Poki learns which apps you use and when. Your third-party API writes interests and pill ideas from your summaries and screen titles; only that text is sent. A model on this iPhone still checks every answer about you and asks you first when it's private.")
+                }
             }
             .settingsFooter()
         }

@@ -159,7 +159,7 @@ extension AppLocalization {
 }
 
 enum Keychain {
-    static let defaultServiceName = "nz.zheha.poki"
+    static let defaultServiceName = "nz.zheha.pokifreefall"
     static let defaultService = defaultServiceName
 
     static func read(_ account: String, storage: PokiStorage) throws -> Data? {

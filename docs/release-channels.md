@@ -1,5 +1,7 @@
 # Release channels
 
+> **PokiFreeFall fork（2026-12-16）**：本仓库的 iPhone App 更新只从 GitHub 仓库 `stitchcc626/poki-freefall` 的 public Releases 获取。`config/release-source.json` 已清空，`desktop/core/src/release.rs` 的 `list()` 直接读取本仓库 GitHub Releases，不再访问 R2 目录 `releases.poki.bot`，也不会回退到上游 `JosssphZhou/poki`。首个更新为 tag `app-2.0-beta.3`，资产为 `Poki-external-2.0-3.ipa` 与 `SHA256SUMS`；发布说明见 `docs/releases/app-2.0-beta.3.md`。下文关于 R2 / 上游 promotion 流程的内容仅作上游历史参考，不适用于本仓库。
+
 Poki and Poki Setup offer Beta updates. The phone and desktop settings no longer ask users to choose a channel. Historical Stable, Alpha and Pre-alpha preferences also use Beta. A missing Beta does not select a preview build.
 
 Configured clients read a signed R2 catalog first. Network failures fall back to GitHub with a visible notice. Invalid signatures, unsafe URLs, redirects and corrupt downloads stop the operation. For an asset already selected from R2, fallback uses the same GitHub release and filename and still verifies the signed size and checksum. See [Update sources](update-sources.md) for configuration and recovery.

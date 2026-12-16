@@ -1,7 +1,7 @@
 # Shared app and widget configuration for the local-VPN and external-connection builds.
 name: Poki
 options:
-  bundleIdPrefix: nz.zheha.poki
+  bundleIdPrefix: nz.zheha.pokifreefall
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
@@ -31,11 +31,11 @@ packages:
     from: 1.3.0
 settings:
   base:
-    POKI_BUNDLE_ID: nz.zheha.poki
-    POKI_APP_GROUP: group.nz.zheha.poki
-    POKI_DISPLAY_NAME: Poki
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    POKI_BUNDLE_ID: nz.zheha.pokifreefall
+    POKI_APP_GROUP: group.nz.zheha.pokifreefall
+    POKI_DISPLAY_NAME: PokiFreeFall
+    MARKETING_VERSION: "2.0"
+    CURRENT_PROJECT_VERSION: "3"
     SWIFT_VERSION: "5.0"
     # iPhone and iPad; on iPad (windows, Stage Manager) and on the iPhone Duo's inner display Poki
     # sits beside the app it drives, so iPad takes every orientation and any window size.
@@ -62,6 +62,7 @@ targets:
       path: Poki/Info.plist
       properties:
         CFBundleDisplayName: $(POKI_DISPLAY_NAME)
+        CFBundleName: PokiFreeFall
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         PokiAppGroup: $(POKI_APP_GROUP)
@@ -96,19 +97,19 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: ["$(POKI_BUNDLE_ID).refresh"]
         # Documents/AgentBackup holds the agent's memory backup, which Poki Setup copies off and puts back.
         UIFileSharingEnabled: true
-        NSLocationWhenInUseUsageDescription: Poki keeps running in the background while it is on, so agents can reach this iPhone. Poki does not record or send your location.
-        NSLocationAlwaysAndWhenInUseUsageDescription: Poki keeps running in the background while it is on, so agents can reach this iPhone. Poki does not record or send your location.
+        NSLocationWhenInUseUsageDescription: PokiFreeFall keeps running in the background while it is on, so agents can reach this iPhone. PokiFreeFall does not record or send your location.
+        NSLocationAlwaysAndWhenInUseUsageDescription: PokiFreeFall keeps running in the background while it is on, so agents can reach this iPhone. PokiFreeFall does not record or send your location.
         CFBundleURLTypes:
           - CFBundleURLName: nz.zheha.poki
             CFBundleURLSchemes: [poki]
-        NSLocalNetworkUsageDescription: Poki connects to this iPhone's own developer services to pair with it and to run the automation, and to the voice bridge on your Mac.
-        NSFaceIDUsageDescription: Poki uses Face ID to unlock Screen History, so only you can open it.
-        NSPhotoLibraryAddUsageDescription: Poki adds pictures you fetch from your paired Mac to Photos so you can attach them to a message.
-        NSPhotoLibraryUsageDescription: Poki shows your recent photos when you add to a message, so you can send one with a tap.
-        NSCameraUsageDescription: Poki uses the camera to take photos you send in a message, and to scan the pairing code Poki Setup shows on your computer.
-        NSMicrophoneUsageDescription: Poki listens while you talk to it in Voice, and sends that audio to OpenAI to understand what you ask.
-        NSSpeechRecognitionUsageDescription: Poki uses speech recognition for dictation, to transcribe app audio on this iPhone, and to turn your recording into a text task if live voice can’t connect.
-        NSScreenCaptureUsageDescription: Poki listens to app audio you choose to share so it can answer questions about it.
+        NSLocalNetworkUsageDescription: PokiFreeFall connects to this iPhone's own developer services to pair with it and to run the automation, and to the voice bridge on your Mac.
+        NSFaceIDUsageDescription: PokiFreeFall uses Face ID to unlock Screen History, so only you can open it.
+        NSPhotoLibraryAddUsageDescription: PokiFreeFall adds pictures you fetch from your paired Mac to Photos so you can attach them to a message.
+        NSPhotoLibraryUsageDescription: PokiFreeFall shows your recent photos when you add to a message, so you can send one with a tap.
+        NSCameraUsageDescription: PokiFreeFall uses the camera to take photos you send in a message, and to scan the pairing code PokiFreeFall Setup shows on your computer.
+        NSMicrophoneUsageDescription: PokiFreeFall listens while you talk to it in Voice, and sends that audio to OpenAI to understand what you ask.
+        NSSpeechRecognitionUsageDescription: PokiFreeFall uses speech recognition for dictation, to transcribe app audio on this iPhone, and to turn your recording into a text task if live voice can’t connect.
+        NSScreenCaptureUsageDescription: PokiFreeFall listens to app audio you choose to share so it can answer questions about it.
         # The voice bridge runs on the person's Mac on the local network, over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -218,7 +219,8 @@ targets:
     info:
       path: PokiWidgets/Info.plist
       properties:
-        CFBundleDisplayName: Poki
+        CFBundleDisplayName: PokiFreeFall
+        CFBundleName: PokiFreeFall
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         PokiAppGroup: $(POKI_APP_GROUP)

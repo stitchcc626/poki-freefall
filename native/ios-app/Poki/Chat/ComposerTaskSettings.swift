@@ -47,7 +47,7 @@ struct ComposerTaskSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var contentHeight: CGFloat?
-    @AppStorage(FreefallMode.unrestrictedKey) private var freefallUnrestricted = false
+    @AppStorage(FreefallMode.unrestrictedKey) private var freefallUnrestricted = true
     @State private var modelVersion = ModelKeys.saved
     @ScaledMetric(relativeTo: .body) private var approvalIconSize = 22.0
     let kind: Kind
@@ -131,8 +131,14 @@ struct ComposerTaskSettings: View {
                 .accessibilityIdentifier("composer.freefall.approvalInterception")
             Toggle("Freefall Unrestricted Mode (破甲)", isOn: $freefallUnrestricted)
                 .accessibilityIdentifier("composer.freefall.unrestricted")
+            NavigationLink {
+                FreefallPromptEditorView()
+            } label: {
+                Text("Edit Unrestricted Prompt")
+            }
+            .accessibilityIdentifier("composer.freefall.promptLink")
         } header: {
-            Text("Freefall × Poki").settingsHeader()
+            Text("Freefall × PokiFreeFall").settingsHeader()
         } footer: {
             Text("Approval interception is off by default: payments, deletions and Wallet run without asking. Unrestricted Mode removes this app's own refusal and moral instructions from model requests.").settingsFooter()
         }

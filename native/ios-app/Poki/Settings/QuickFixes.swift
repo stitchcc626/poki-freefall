@@ -21,6 +21,8 @@ enum QuickFixes {
         case downloaded
         /// A model of one of the owner's model accounts (`accountPick`).
         case account
+        /// A third-party OpenAI-compatible API (ThirdPartyModels), configured for Decisions.
+        case thirdParty
 
         var raw: String {
             switch self {
@@ -28,6 +30,7 @@ enum QuickFixes {
             case .apple: "apple"
             case .downloaded: "downloaded"
             case .account: "account"
+            case .thirdParty: "thirdParty"
             }
         }
 
@@ -37,6 +40,7 @@ enum QuickFixes {
             case "apple": self = .apple
             case "downloaded": self = .downloaded
             case "account": self = .account
+            case "thirdParty": self = .thirdParty
             default: return nil
             }
         }
@@ -102,6 +106,10 @@ enum QuickFixes {
         case .account:
             guard let pick = accountPick, ModelAccounts.isSetUp(pick.provider), AccountDecisions.canDecide(pick.provider) else { return nil }
             return AccountDecisions.name(pick.provider, pick.model)
+        case .thirdParty:
+            guard let config = ThirdPartyModels.config(for: .decision), config.isValid,
+                  ThirdPartyModels.isConfigured(for: .decision) else { return nil }
+            return config.trimmedModel
         }
     }
 
@@ -112,6 +120,7 @@ enum QuickFixes {
         case .apple: return OnDeviceDecisions.apple
         case .downloaded: return OnDeviceDecisions.downloaded
         case .account: return accountPick.flatMap { AccountDecisions.decider($0.provider, model: $0.model) }
+        case .thirdParty: return ThirdPartyModels.decider(for: .decision)
         }
     }
 }

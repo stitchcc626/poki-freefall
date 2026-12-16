@@ -1,3 +1,5 @@
+> **PokiFreeFall fork（2026-12-16）**：更新源已固定为本仓库 `stitchcc626/poki-freefall` 的 public GitHub Releases。`config/release-source.json` 为空，R2/poki.bot 目录路径不参与更新检查或下载；下文 R2 配置、签名目录与上游回退说明仅保留为上游历史资料。
+
 # Update sources
 
 Poki, Poki Setup and the checkout installer use Beta. Saved preferences for other channels remain readable but no longer select previews. This change does not publish a release or change the build approval process.

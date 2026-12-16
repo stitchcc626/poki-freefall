@@ -328,7 +328,7 @@ struct ChatModelChoice: Hashable, Identifiable, Sendable {
 /// account per provider). A key is only ever sent to its own provider. Nothing here prints or logs a key
 /// or a token.
 enum ModelKeys {
-    @TaskLocal static var defaultService = "nz.zheha.poki"
+    @TaskLocal static var defaultService = "nz.zheha.pokifreefall"
 
     private static func account(_ provider: ModelProvider) -> String { "model-key.\(provider.rawValue)" }
 

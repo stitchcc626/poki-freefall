@@ -70,8 +70,8 @@ enum WhatsNewCatalog {
                 symbol: "play.rectangle",
                 title: WhatsNewText(
                     en: "Ask While Watching Videos",
-                    zhHans: "边看视频边问 Poki",
-                    zhHant: "邊看影片邊問 Poki"
+                    zhHans: "边看视频边问 PokiFreeFall",
+                    zhHant: "邊看影片邊問 PokiFreeFall"
                 ),
                 summary: WhatsNewText(
                     en: "On iOS 27+, share your screen so live voice hears other apps and answers as you watch.",
@@ -116,7 +116,7 @@ enum WhatsNewCatalog {
                     zhHant: "任務卡片展示記憶與技能"
                 ),
                 summary: WhatsNewText(
-                    en: "Task cards show which memories and skills Poki used, learning accurately from successful runs.",
+                    en: "Task cards show which memories and skills PokiFreeFall used, learning accurately from successful runs.",
                     zhHans: "任务卡片直标复用记忆与技能，越用越懂你的常用习惯。",
                     zhHant: "任務卡片直標複用記憶與技能，越用越懂你的常用習慣。"
                 )
@@ -450,7 +450,7 @@ struct WhatsNewView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("whatsNew.title")
 
-                Text(verbatim: "Poki \(release.version)")
+                Text(verbatim: "PokiFreeFall \(release.version)")
                     .font(.allo(.footnote, .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Tint.blueText)

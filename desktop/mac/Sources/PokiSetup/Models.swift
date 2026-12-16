@@ -311,7 +311,7 @@ struct DevState: Decodable {
     var prefs = DevPrefs()
     var syncedRun: UInt64?
     var downloadsBytes: Int64 = 0
-    var repo = "JosssphZhou/poki"
+    var repo = "stitchcc626/poki-freefall"
 }
 
 /// GitHub's device sign-in under way (`github_sign_in_start`).

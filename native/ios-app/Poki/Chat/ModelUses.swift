@@ -277,6 +277,7 @@ enum ModelPick: Hashable {
     case account(ModelProvider, String)
     case voice(VoiceAccount, String)
     case chatgptVoice
+    case thirdParty
 }
 
 /// A provider's section in a picker.
@@ -306,6 +307,14 @@ enum ModelPicks {
         if use.local {
             let items = LocalModels.available(for: use).map { ModelGroup.Item(name: $0.name, pick: .local($0)) }
             if !items.isEmpty { groups.append(ModelGroup(id: "local", name: ProviderRef.local.name, items: items)) }
+        }
+        if use == .decision || use == .senses {
+            let configured = ThirdPartyModels.isConfigured(for: use == .decision ? .decision : .senses)
+            let name = configured
+                ? (ThirdPartyModels.config(for: use == .decision ? .decision : .senses)?.model ?? AppLocalization.text(LocalizedStringResource("Third-Party API")))
+                : AppLocalization.text(LocalizedStringResource("Third-Party API"))
+            groups.append(ModelGroup(id: "thirdparty", name: AppLocalization.text(LocalizedStringResource("Third-Party API")),
+                                     items: [ModelGroup.Item(name: name, pick: .thirdParty)]))
         }
         guard use.accounts else { return groups }
         for ref in ProviderRef.all(storage: storage) {
@@ -366,8 +375,10 @@ enum ModelPicks {
             case .account:
                 guard let pick = QuickFixes.accountPick, AccountDecisions.canDecide(pick.provider) else { return .off }
                 return .account(pick.provider, pick.model)
+            case .thirdParty: return .thirdParty
             }
         case .senses:
+            if SensesUse.shared.insightModel == .thirdParty { return .thirdParty }
             return SensesLocalModel.current.map(ModelPick.local) ?? .off
         }
     }
@@ -393,8 +404,10 @@ enum ModelPicks {
         case (.decision, .local(.downloaded)): QuickFixes.choice = .downloaded
         case (.decision, .account(let provider, let id)): QuickFixes.pickAccount(provider, model: id)
         case (.decision, .off): QuickFixes.choice = .none
+        case (.decision, .thirdParty): QuickFixes.choice = .thirdParty
         case (.senses, .local(let model)): SensesLocalModel.set(model)
         case (.senses, .off): SensesLocalModel.set(nil)
+        case (.senses, .thirdParty): SensesUse.shared.insightModel = .thirdParty
         default: return
         }
         ModelKeys.saved += 1

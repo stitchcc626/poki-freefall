@@ -11,7 +11,7 @@ import PokiCore
 /// that provider. Counting habits needs no model at all, and the check before anything goes to Poki's
 /// chat (SensesContext) always runs on this iPhone, whichever is chosen.
 enum SensesInsightModel: String, CaseIterable, Identifiable {
-    case onDevice, chat
+    case onDevice, chat, thirdParty
     var id: String { rawValue }
 }
 
@@ -24,6 +24,7 @@ enum SensesModel {
         switch choice {
         case .onDevice: BacktapeWriter.available
         case .chat: ModelKeys.hasUsableKey && ModelKeys.selectedProvider.piModel(ModelKeys.selectedModel) != nil
+        case .thirdParty: ThirdPartyModels.isConfigured(for: .senses)
         }
     }
 
@@ -45,6 +46,8 @@ enum SensesModel {
                 return nil
             }
             return said
+        case .thirdParty:
+            return await ThirdPartyModels.ask(text, instructions: instructions, use: .senses)
         }
     }
 

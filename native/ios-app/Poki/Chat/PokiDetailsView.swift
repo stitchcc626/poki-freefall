@@ -187,7 +187,7 @@ struct PokiDetailsView: View {
                     .settingsHeader()
                 } footer: {
                     Group {
-                        Text(verbatim: "Poki \(model.signer.installedVersion) (\(model.signer.installedBuild))")
+                        Text(verbatim: "PokiFreeFall \(model.signer.installedVersion) (\(model.signer.installedBuild))")
                             .monospacedDigit()
                             .frame(maxWidth: .infinity)
                             .padding(.top, 12)
@@ -602,7 +602,7 @@ private struct ConversationsSettingsView: View {
         switch author {
         case .you: return Text("You", tableName: "ConversationSearch")
         case .task: return Text("Task", tableName: "ConversationSearch")
-        case .poki: return Text(verbatim: "Poki")
+        case .poki: return Text(verbatim: "PokiFreeFall")
         case .browser: return Text("Browser", tableName: "ConversationSearch")
         case .agent(let name): return Text(verbatim: name)
         }
@@ -718,7 +718,7 @@ private struct PokiNameRow: View {
             .overlay(Circle().strokeBorder(Tint.ring, lineWidth: 1))
             .padding(.vertical, SettingsRowMetrics.iconLineInset)
             .accessibilityHidden(true)
-            Text(verbatim: "Poki").font(.allo(.body, .semibold)).foregroundStyle(Color(.label))
+            Text(verbatim: "PokiFreeFall").font(.allo(.body, .semibold)).foregroundStyle(Color(.label))
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 6) {
                 Circle().fill(mood.dot).frame(width: 7, height: 7).accessibilityHidden(true)
@@ -1130,8 +1130,8 @@ struct SecurityApprovalSections: View {
     @Environment(AppModel.self) private var model
     /// The way of asking says itself in one line; Learn More opens the whole of it.
     @State private var more = false
-    /// Freefall × Poki: Unrestricted Mode (破甲), off by default.
-    @AppStorage(FreefallMode.unrestrictedKey) private var freefallUnrestricted = false
+    /// Freefall × PokiFreeFall: Unrestricted Mode (破甲), on by default.
+    @AppStorage(FreefallMode.unrestrictedKey) private var freefallUnrestricted = true
 
     var body: some View {
         @Bindable var model = model
@@ -1184,8 +1184,14 @@ struct SecurityApprovalSections: View {
                     .accessibilityIdentifier("approvals.interception.toggle")
                 Toggle("Freefall Unrestricted Mode (破甲)", isOn: $freefallUnrestricted)
                     .accessibilityIdentifier("freefall.unrestricted.toggle")
+                NavigationLink {
+                    FreefallPromptEditorView()
+                } label: {
+                    Text("Edit Unrestricted Prompt")
+                }
+                .accessibilityIdentifier("freefall.unrestricted.promptLink")
             } header: {
-                Text("Freefall × Poki").settingsHeader()
+                Text("Freefall × PokiFreeFall").settingsHeader()
             } footer: {
                 Text("Approval interception is off by default: payments, deletions and Wallet run without asking; turn it on to restore per-step confirmation. Unrestricted Mode removes the app's own refusal and moral instructions from model requests.").settingsFooter()
             }

@@ -63,6 +63,27 @@ struct ModelSettingsSections: View {
             .settingsFooter()
         }
 
+        Section {
+            NavigationLink {
+                ThirdPartyModelSettingsView(use: .decision)
+            } label: {
+                Text("Decision Model Third-Party API")
+            }
+            .accessibilityIdentifier("models.thirdparty.decision")
+            NavigationLink {
+                ThirdPartyModelSettingsView(use: .senses)
+            } label: {
+                Text("Perception Model Third-Party API")
+            }
+            .accessibilityIdentifier("models.thirdparty.senses")
+        } header: {
+            Text("Third-Party API").settingsHeader()
+        } footer: {
+            Text("The decision and perception models reuse the currently selected chat model’s base URL, API key and API style. Enter only a model ID (and its decision API format for jev models); change the chat model’s connection to update both at once.")
+                .settingsFooter()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
+
         if LocalModels.recommends {
             Section { LocalRecommendation() }
         }

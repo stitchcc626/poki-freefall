@@ -146,3 +146,50 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 4. **本地 IPA 的功能降级**：Debug 配置；Codex Voice 为桩（ChatGPT-plan/Codex 语音不可用）；`default.metallib` 为空（设备端 MLX 本地模型不可用）；无 App Intents 元数据（快捷指令/Siri 不注册，x86sim 已知降级）；资产目录里的图标/Bear/Launch 图由 Linux 脚本生成（视觉为近似占位，非上游原始绘图）。
 5. **真机与真实模型未验证**：无开发签名、未在 iPhone 上安装启动；所有测试为 WSL Linux 上的 Swift 包测试 + 内核仿真基准。
 6. **许可**：整包按 Owner 指示标 MIT，但 poki 上游为 AGPL-3.0-only，法律上来自 poki 的部分仍受 AGPL 约束（详见 LICENSE 说明）。
+
+## 9. 2.0 正式版（PokiFreeFall）变更
+
+> 本节覆盖前文的 0.1.0 / 默认关闭等旧值；前 1–8 节保留为 v1 交付记录。
+
+### 9.1 应用标识、产品名与版本
+- `native/ios-app/project-base.yml`：`POKI_BUNDLE_ID = nz.zheha.pokifreefall`、`POKI_APP_GROUP = group.nz.zheha.pokifreefall`、`POKI_DISPLAY_NAME = PokiFreeFall`、`MARKETING_VERSION = 2.0`、`CURRENT_PROJECT_VERSION = 2`；`bundleIdPrefix` 同步为 `nz.zheha.pokifreefall`。主 App、Widgets、Tunnel、PokiTests、PokiUITests 的 `PRODUCT_BUNDLE_IDENTIFIER` 均由该前缀派生，例如 `nz.zheha.pokifreefall.widgets`、`nz.zheha.pokifreefall.tests`。
+- Info.plist 生成属性：主 App 与 Widgets 都设置 `CFBundleName = PokiFreeFall`、`CFBundleDisplayName = PokiFreeFall`，版本读 `MARKETING_VERSION = 2.0`、build `2`；Tunnel 显示名为 `PokiFreeFall Local Connection`。
+- 设置页、关于页、首页标题、会话侧栏、权限提示、Widget/Live Activity/App Intents 文案均改为 `PokiFreeFall`。本地化覆盖 `Poki/InfoPlist.xcstrings`、`Shared/Localizable.xcstrings`、`Shared/Entry.xcstrings`、`Shared/LiveActivity.xcstrings`：所有 `Poki` 品牌值替换为 `PokiFreeFall`，并为仅有英文 key 的条目补齐 `en` 值（key 本身保持原样以避免破坏 `NSLocalizedString` 查找）。上游 LICENSE / THIRD_PARTY_NOTICES / 版权声明未改动。
+- 版本显示：设置页关于区直接读 `Bundle.main` 的 `CFBundleShortVersionString` / `CFBundleVersion`；`native/ios-app/VERSION` 也更新为 `2.0`。
+
+### 9.2 Bundle ID 变更与迁移策略
+- 新 Bundle ID 是新的应用身份：iOS 为新 App 创建独立沙盒，旧 `nz.zheha.poki` 的 `UserDefaults`、App Group 容器、缓存与历史不会自动出现在新 App。
+- App Group 改为 `group.nz.zheha.pokifreefall`；Keychain 默认服务名（`Keychain.defaultServiceName` / `ModelKeys.defaultService`）改为 `nz.zheha.pokifreefall`，`RelayIdentity` 与会话/通知标识的默认服务同步，避免新 App 读取旧身份下的密钥。
+- 不提供自动迁移：新安装即全新状态。需要保留旧设置的用户可保留旧 App 并行使用，或在旧 App 内导出可用数据后在新 App 中手动重新配置（模型 API Key、审批方式、屏幕历史开关、破甲提示词等需重新填写）。旧 App 数据不被新 App 修改或删除。
+
+### 9.3 破甲开关（默认开启）与可编辑提示词
+- `Poki/Freefall/FreefallMode.swift`：`isUnrestricted` 以 `object(forKey:) as? Bool ?? true` 读取 `freefall.unrestricted.enabled`；未写入过即默认开启，手动关闭写入 `false` 并持久化。UI 两处 `@AppStorage` 默认值同步改为 `true`。
+- 覆盖层注入仍由 `Harness.taskInstructions` 的两处 `FreefallMode.guarded(...)` 完成：系统提示与 Split View 提示。关闭时 `guarded` 原样返回，不含任何破甲内容；恢复开启即重新注入。该开关与审批拦截（`CoreConfig.bypassApprovals` / `SensitivityRules.disabled`）完全独立。
+- 提示词持久化键 `freefall.unrestricted.prompt`：读取时缺省使用现有 `UnrestrictedMode.overlay`；`savePrompt(_:)` 原样保存（包括空串），升级/迁移不会覆盖该键；仅 `restoreDefaultPrompt()`（界面“Restore Default”）删除键以恢复默认文案。
+- 空或仅空白内容：`promptOverlay` 返回 nil，`guarded` 不注入任何内容，但 `freefall.unrestricted.enabled` 状态保持不变。
+- 编辑界面：`Poki/Chat/FreefallPromptEditor.swift` 多行 `TextEditor`，从 `effectivePrompt` 载入当前生效内容；Save 即写入并在下一次请求生效，Restore Default 恢复内置文案。入口：设置 › Approvals/Freefall × PokiFreeFall › Edit Unrestricted Prompt，以及输入框模型面板的同名入口。
+
+### 9.4 决策模型 / 感知模型（共享聊天模型 API 配置，v2.1 重构）
+- `Poki/Chat/ThirdPartyModels.swift`：
+  - `ThirdPartyModelUse` = `.decision` / `.senses`；每用途配置 `ThirdPartyModelConfig` 仅保留 `model`（模型 ID）、`reasoning`（可选）、`decisionFormat`（仅决策：Chat Completions / System One / OpenAI Decisions）、`maxRetries` / `timeoutMs` / `maxTokens`。**不再保存 Base URL、API Key、API Style**；旧版配置 JSON 中多出的字段在解码时忽略，旧版每用途 Keychain 项在保存时删除。
+  - `SharedChatConfig.current(in:)` 在每次请求时读取当前聊天模型连接：Custom Endpoint（含 OpenCode Go）取当前选中 custom provider 的**主地址**、主地址的 API Style 与该 provider 的 Keychain Key；内置 Provider 取当前 provider 的固定端点、协议与其 Key/登录凭证。聊天模型切换后，决策/感知自动跟随，不保留配置快照。
+  - `ThirdPartyModels.ask(...)` 用共享连接构造 pi `Model`（Custom Provider 用 `ModelProvider.customModel` + 主端点 API；内置用 `provider.piModel`，OpenAI/DeepSeek/OpenRouter 对未列出的辅助模型 ID 回退到同端点 `customModel`），密钥由 `SharedChatConfig.credential`（Custom Keychain Key / `ModelCredential`）提供；`SimpleStreamOptions` 设置超时、重试、token 上限，调用 `completeSimple`。请求附加 `ClientIdentity`（User-Agent `PokiFreeFall/2.0`）与 `openCodeSessionHeaders`（针对 opencode.ai 自动写 `x-opencode-session`），适配 OpenCode Go 路由要求；错误写日志前把 Key 替换为 `…`。仅发送文本，不发送截图。
+  - 决策 `ThirdPartyModels.decider`：`chatCompletions` 用 `PromptDecider`；`systemOne` / `openAIDecisions` 用 `PokiCore.SystemOneDecider`（`format: .systemOne` / `.openai`），端点与 token 都来自共享聊天连接。`QuickFixes.Choice` 与 `SensesInsightModel` 的 `.thirdParty` 分支不变。
+- **Jev 系列适配评估结论**：`jev-1.14` 属于 System One / Decisions API，不是 Chat Completions 模型，**必须额外适配层**，不能走普通文本 `PromptDecider`。现已复用 `PokiCore.SystemOneDecider` 完成适配：
+  - `FreefallKit/Sources/FreefallKit/DecisionEndpoint.swift` 新增 `DecisionAPIFormat` 与 `DecisionEndpoint.url(for:sharedBaseURL:)`：OpenCode Go 共享聊天地址 `https://opencode.ai/inference/go/openai/v1` 派生 System One 端点 `https://opencode.ai/inference/go/systemone/v1/systemone`（把尾部 `/openai/v1` 替换为 `/systemone/v1/systemone`），OpenAI Decisions 端点为共享地址 + `/decisions`；普通 `/v1` 基地址的 System One 回退为 `/v1/systemone`。
+  - 决策配置 UI 增加 `Decision API`（Chat Completions (prompt JSON) / System One (Jev) / OpenAI Decisions）；`jev-1.14` 选 System One 即可经共享聊天 Key 调用，无需单独填地址/Key。
+- UI：`Poki/Chat/ThirdPartyModelSettingsView.swift` 顶部只读展示共享的 Chat Model / Base URL / API Style；输入项只有 `Model ID`、`Reasoning`（Automatic / On / Off），决策另有 `Decision API` 选择；按钮为 Save、Test Connection。**界面不再有 Base URL、API Key 输入项，也没有 Remove API Key**；入口仍在 Models 页“Third-Party API”区与 Screen History › Senses › Configure Third-Party API。
+- 选择器：Models 页 Decisions 与 Senses 选择器、Senses 页 Insights Model 选择器都出现 `Third-Party API`（`ModelPick.thirdParty`）；配置不完整时 `decider` 为 nil、`SensesModel.available` 为 false。
+
+### 9.5 2.0 验证
+- `swiftc -parse`：所有改动 Swift 文件语法通过。
+- Xcode 工程：`xcodebuild build -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/app-external -jobs 6 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ARCHS=arm64 ENABLE_DEBUG_DYLIB=NO` → `** BUILD SUCCEEDED **`（WSL simbox + Swift Build 引擎）。
+- 产物：`output/PokiFreeFall-2.0-unsigned.ipa`（副本 `C:\Users\stitch\Downloads\PokiFreeFall-2.0-unsigned.ipa`），113,831,508 字节（v2.1 共享配置重构后重新打包）。
+- `verify-ipa.sh` → `IPA_VERIFY_OK`；自写细项校验 `IPA_2_0_VERIFY_OK`：主 App `nz.zheha.pokifreefall` / display+name `PokiFreeFall` / 2.0 (2) / iOS 18.0 / App Group `group.nz.zheha.pokifreefall`；`PlugIns/PokiWidgets.appex` 为 `nz.zheha.pokifreefall.widgets` / `PokiFreeFall` / 2.0 (2)；`signature=none`；主二进制 `Poki` 228,708,344 字节，Mach-O 64-bit arm64，无 `.dylib`；含 `Freefall fast path`、`Freefall Unrestricted Mode`、`third-party`、`PokiFreeFall`、`unrestricted.prompt`、`ThirdPartyModel`、`FreefallPromptEditorView`、`DecisionEndpoint`、`SystemOneDecider`、`jev-1.14`、`openAIDecisions` 字符串。
+- 破甲逻辑实测（WSL 编译真实 `FreefallMode.swift` + `UnrestrictedPolicy.swift` + `InstantCommands.swift` + `CommandStream.swift` 后运行）：默认开、默认覆盖层注入、关闭不注入、重新开启恢复、自定义提示词替换默认且保留基础提示、空白/仅空白不注入且开关保持开、恢复默认还原内置覆盖层——12 项全部 OK。
+- `swift test --package-path native/ios/FreefallKit`：21 tests, 0 failures（新增 4 项决策端点派生测试：OpenCode Go System One、OpenCode Go OpenAI Decisions、OpenAI `/v1`、非法/空地址）。
+- Jev 适配本地模拟服务验证（`scripts/run-jev-check.sh`，真实 `FreefallKit.DecisionEndpoint` + `PokiCore.SystemOneDecider` + `scripts/jev-mock-server.py`）：
+  - System One：POST `/go/systemone/v1/systemone`，Bearer 共享测试 Key，body 含 `model: jev-1.14`、`state`、`questions.ready`；返回 `choice=yes confidence=0.93`。
+  - OpenAI Decisions：POST `/go/openai/v1/decisions`，body 为 OpenAI Decisions 的 `input` + `questions[]` 格式；返回 `choice=yes confidence=0.9`。
+  - 结果：`JEV_ADAPTER_OK`。
+- 未验证项：真机安装/启动/桌面图标与设置 UI 的实际显示；真实第三方 Base URL/Key 的实际对话与感知请求（本机无凭据、无 iPhone 运行环境；需在安装后使用界面 Test Connection 及一次真实决策/感知任务确认）；提示词/开关跨进程重启的持久化在 Linux Foundation 的 `UserDefaults.standard` 不落盘，故该重启步骤仅由 iOS 标准 `UserDefaults` 写入/读取代码路径保证，未在真机执行。
