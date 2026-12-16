@@ -1,0 +1,40 @@
+{
+  "releases": [
+    {
+      "tag": "app-2.0-beta.8",
+      "version": "2.0",
+      "build": "8",
+      "notes": "- 任务执行日志：每次任务会记录用户指令、每次模型请求与完整响应、工具调用参数与完整结果、截图文件引用、错误与耗时；日志在后台异步写入，不阻塞任务执行。可在「设置 › 任务日志」查看，并通过系统分享面板导出为文本文件。\n- 版本更新内容：在「设置 › 签名与更新」可查看当前版本的更新内容，随应用打包，离线可读。\n- 历史版本更新内容：列出全部已发布版本及其更新说明（GitHub 主源，失败时回退 Gitee），点开任意版本可查看详情。\n- 版本回退：在历史版本详情中可回退到指定历史版本——下载并校验该版本未签名 IPA，再经系统分享面板交给全能签签名安装；对较新的版本也可「更新到此版本」。\n- 保留 build 7 的全部能力：GitHub 主源 / Gitee 回退（分片自动拼接与 SHA-256 校验）、全能签更新、DeskDive 式性能优化、完整简体中文化、jev 决策模型适配。\n- 版本仍为 2.0，build 由 7 升至 8。\n"
+    },
+    {
+      "tag": "app-2.0-beta.7",
+      "version": "2.0",
+      "build": "7",
+      "notes": "- 更新源：以 GitHub 为主源；GitHub 无法读取时自动回退到 Gitee 镜像（`stitchxin/poki-freefall`，适合国内网络）。原有 GitHub 更新与下载通道保持不变。\n- Gitee 分片兼容：Gitee 发行版附件单文件上限 100 MB，因此 Gitee 侧 IPA 按 60 MB 分成 `Poki-external-2.0-7.ipa.part1`、`Poki-external-2.0-7.ipa.part2` 两个附件；客户端回退到 Gitee 时自动下载全部分片、按序拼接，并用同一份 `SHA256SUMS` 校验完整 IPA 的 SHA-256。\n- 保留 build 6 的全部能力：DeskDive 式性能优化（截图预算/相同画面去重/编码缓存）、完整简体中文化、jev 决策模型请求头与超时适配。\n- 版本仍为 2.0，build 由 6 升至 7。\n\n## Assets\n\nGitHub（完整 IPA）：\n- `Poki-external-2.0-7.ipa`：未签名 arm64 IPA，Bundle ID `nz.zheha.pokifreefall`，`CFBundleShortVersionString = 2.0`，`CFBundleVersion = 7`，111,360,211 字节。\n- `SHA256SUMS`：上述 IPA 的 SHA-256（`8fef7657f0d1bc44cf9cf5d772ef31fce15ca5cbfdc580a98755aaf2532f9dd6`）。\n\nGitee（同一发行版 `app-2.0-beta.7`，为绕开 100 MB 单附件上限而分片）：\n- `Poki-external-2.0-7.ipa.part1`（60,000,000 字节）与 `Poki-external-2.0-7.ipa.part2`（51,360,211 字节）；两者按序拼接与 GitHub 完整 IPA 逐字节一致。\n- `SHA256SUMS`：仍列完整 IPA 文件名与同一 SHA-256。\n\n已安装旧版本的设备可在 Settings › Signing & Updates 检查到本更新并下载。\n"
+    },
+    {
+      "tag": "app-2.0-beta.6",
+      "version": "2.0",
+      "build": "6",
+      "notes": "- 性能：参考 DeskDive 的帧变化检测与上下文缓存思路——普通聊天每次请求默认最多附带最近 2 张工具截图（语音保持 1 张）；连续完全相同的画面不重复附带图片；相同截图 PNG 复用上次 JPEG/缩略图编码。\n- 完全汉化：补齐全部界面、按钮、提示与报错的简体中文文案，清理半汉化表述；专有名词（OpenAI、Apple ID 等）保留原名。\n- 决策模型：适配 jev（System One / OpenAI Decisions），模型列表拉取与决策请求补齐 OpenCode 所需请求头与超时设置。\n- 版本仍为 2.0，build 由 5 升至 6。\n\n## Assets\n\n- `Poki-external-2.0-6.ipa`：未签名 arm64 IPA，Bundle ID `nz.zheha.pokifreefall`，`CFBundleShortVersionString = 2.0`，`CFBundleVersion = 6`。\n- `SHA256SUMS`：上述 IPA 的 SHA-256。\n\n已安装旧版本的设备可在 Settings › Signing & Updates 检查到本更新并下载。\n"
+    },
+    {
+      "tag": "app-2.0-beta.5",
+      "version": "2.0",
+      "build": "5",
+      "notes": "- 模型设置：决策/感知第三方 API 的模型改为从共享聊天连接拉取模型列表后选择（可搜索、可刷新）；服务不提供模型列表时仍可手动输入兜底。\n- 更新：有新版本时可在 Settings › Signing & Updates 选择 “Update with 全能签”，无需登录 Apple 账户即可下载并校验未签名 IPA，通过系统分享面板交给全能签签名安装；原有 Apple 账户更新路径保留。\n- 其余功能与 2.0 (4) 保持一致；版本仍为 2.0，build 由 4 升至 5。\n\n## Assets\n\n- `Poki-external-2.0-5.ipa`：未签名 arm64 IPA，Bundle ID `nz.zheha.pokifreefall`，`CFBundleShortVersionString = 2.0`，`CFBundleVersion = 5`。\n- `SHA256SUMS`：上述 IPA 的 SHA-256。\n\n已安装旧版本的设备可在 Settings › Signing & Updates 检查到本更新并下载；无 Apple 账户时可选择使用全能签更新。\n"
+    },
+    {
+      "tag": "app-2.0-beta.4",
+      "version": "2.0",
+      "build": "4",
+      "notes": "- App 桌面图标更换为新的蓝色 S 形标志（主 App 的 `AppIcon.appiconset` 与应用内 `PokiIcon` 同步更新）。\n- 其余功能与 2.0 (3) 保持一致；版本仍为 2.0，build 由 3 升至 4。\n\n## Assets\n\n- `Poki-external-2.0-4.ipa`：未签名 arm64 IPA，Bundle ID `nz.zheha.pokifreefall`，`CFBundleShortVersionString = 2.0`，`CFBundleVersion = 4`。\n- `SHA256SUMS`：上述 IPA 的 SHA-256。\n\n已安装旧版本的设备可在 Settings › Signing & Updates 检查到本更新并下载。\n"
+    },
+    {
+      "tag": "app-2.0-beta.3",
+      "version": "2.0",
+      "build": "3",
+      "notes": "- 更新检查与更新包下载统一改为本仓库 GitHub Releases：`https://github.com/stitchcc626/poki-freefall/releases`。\n- 决策模型与感知模型共享当前聊天模型的 Base URL、API Key、API Style；仅保留各自模型 ID 与 Reasoning；决策支持 Chat Completions / System One / OpenAI Decisions（如 `jev-1.14`）。\n- 破甲默认开启，提示词可编辑；版本仍为 2.0，build 由 2 升至 3。\n\n## Assets\n\n- `Poki-external-2.0-3.ipa`：未签名 arm64 IPA，Bundle ID `nz.zheha.pokifreefall`，`CFBundleShortVersionString = 2.0`，`CFBundleVersion = 3`。\n- `SHA256SUMS`：上述 IPA 的 SHA-256。\n\n已安装 2.0 (2) 的设备可在 Settings › Signing & Updates 检查到本更新并下载。\n"
+    }
+  ]
+}

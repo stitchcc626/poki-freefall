@@ -284,6 +284,26 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
             let (ipa, _signing) = release::fetch(&r, &reporter).await?;
             Ok(json!({"tag": r.tag, "version": r.version, "build": r.build, "ipa_name": r.ipa_name, "ipa": ipa.to_string_lossy()}))
         }
+        // Every installable release with its notes (newest first): version history, release
+        // notes and the rollback targets the app offers. GitHub first, Gitee on failure.
+        "list_releases" => {
+            let list = release::history().await?;
+            let rows: Vec<Value> = list.into_iter().map(|r| json!({
+                "tag": r.tag, "version": r.version, "build": r.build,
+                "published_at": r.published_at, "prerelease": r.prerelease,
+                "notes": r.notes, "channel": r.channel.id(),
+                "source": r.source, "source_notice": r.source_notice,
+            })).collect();
+            Ok(Value::Array(rows))
+        }
+        // One chosen release (a rollback target) downloaded and checked against its own
+        // SHA256SUMS; nothing is signed or installed here.
+        "fetch_release" => {
+            let tag = str_of(&request, "tag")?;
+            let r = release::by_tag(tag).await?;
+            let (ipa, _signing) = release::fetch(&r, &reporter).await?;
+            Ok(json!({"tag": r.tag, "version": r.version, "build": r.build, "ipa_name": r.ipa_name, "ipa": ipa.to_string_lossy()}))
+        }
         "udid" => {
             let phone: Phone = serde_json::from_value(request.clone()).map_err(|e| fail(e.to_string(), "config"))?;
             let mut device = phone.open().await?;

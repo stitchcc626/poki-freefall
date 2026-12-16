@@ -250,6 +250,12 @@ struct SigningSection: View {
     var body: some View {
         Section {
             SettingsRow(title: "Version", symbol: "info", value: "\(signer.installedVersion) (\(signer.installedBuild))")
+            NavigationLink { CurrentVersionNotesPage() } label: {
+                SettingsRow(title: "Current Version Notes", symbol: "doc.text")
+            }
+            NavigationLink { ReleaseHistoryPage() } label: {
+                SettingsRow(title: "Version History & Rollback", symbol: "clock.arrow.circlepath")
+            }
             if let latest = signer.latest {
                 let newer = signer.isNewer(latest)
                 SettingsRow(title: "Latest Version", symbol: "sparkles",

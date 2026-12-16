@@ -153,6 +153,10 @@ struct PokiDetailsView: View {
                         SettingsRow(title: "Signing & Updates", symbol: "signature", value: updatesValue, warns: updateWaits)
                     }
                     .accessibilityIdentifier("moreSettings.updates")
+                    NavigationLink(value: DetailsRoute.taskLogs) {
+                        SettingsRow(title: "Task Logs", symbol: "doc.text.magnifyingglass")
+                    }
+                    .accessibilityIdentifier("details.taskLogs")
                     SettingsNotificationsRow()
                         .accessibilityIdentifier("moreSettings.notifications")
                     NavigationLink(value: DetailsRoute.appearance) {
@@ -240,6 +244,8 @@ struct PokiDetailsView: View {
                     AgentsAndRelayView(path: $path)
                 case .updates:
                     SigningUpdatesPage()
+                case .taskLogs:
+                    TaskLogsPage()
                 case .approvals:
                     ApprovalsSettingsView()
                 case .screenHistorySettings:
@@ -358,7 +364,7 @@ struct PokiDetailsView: View {
 }
 
 enum DetailsRoute: Hashable {
-    case model, connectors, mac, history, conversations, screenHistory, voice, connection, advanced, agents, updates, approvals, appearance, language, interfaceSize, composer, about
+    case model, connectors, mac, history, conversations, screenHistory, voice, connection, advanced, agents, updates, taskLogs, approvals, appearance, language, interfaceSize, composer, about
     // Keep the selected message with this read-only destination after its one-shot scroll.
     case sessionPreview(String, entryID: UUID?)
     /// Screen History's settings (the page the Senses gear opens too), Face ID & Passcode, and Automatic Unlock.

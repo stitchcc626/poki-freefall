@@ -1054,7 +1054,8 @@ final class ChatModel {
                                          includeAskUser: includeAskUser,
                                          rendersCards: rendersCards,
                                          resultCardMode: resultCardMode,
-                                         timing: timing) { [weak self] text in
+                                         timing: timing,
+                                         recordLog: true) { [weak self] text in
                 guard let self, self.runToken == token else { return }
                 self.markDelivered(prepared.you.id)
                 self.awaitingModel = false

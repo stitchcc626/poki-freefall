@@ -48,6 +48,8 @@ final class PiLoop {
     private let terminalBox = TerminalShortCircuitBox()
     /// Last screenshot attached to a tool result, so a consecutive identical frame is sent once.
     private let frameEcho = FrameEcho()
+    /// The running task's execution log, read by the model stream closure.
+    private let taskLogBox: TaskLogBox
     /// A custom address's HTTP client, which repairs a doubled `data:` stream and keeps what the address
     /// answered for the log.
     private let endpoint: CustomEndpointClient?
@@ -321,6 +323,8 @@ final class PiLoop {
         let gate = self.gate
         let terminalBox = self.terminalBox
         let echo = self.frameEcho
+        let logBox = TaskLogBox()
+        self.taskLogBox = logBox
         let endpoint = provider == .custom ? CustomEndpointClient(for: model, sessionID: sessionID) : nil
         self.endpoint = endpoint
         let stall = self.stall
@@ -421,6 +425,9 @@ final class PiLoop {
                     messages.append(.system(SystemMessage(content: .text(""), toolsRemoved: [ToolReference(name: "screen_history")])))
                 }
                 messages = Self.withoutRevokedPersonalContext(messages, offered: SensesContext.offeredNow)
+                if let logHandle = logBox.current {
+                    TaskExecutionLog.shared.request(logHandle, messages: messages)
+                }
                 var options = options
                 if let endpoint { options.httpClient = endpoint }
                 if provider == .custom {
@@ -537,8 +544,19 @@ final class PiLoop {
              rendersCards: Bool = true,
              resultCardMode: Harness.ResultCardMode = .all,
              timing: ChatStepTiming? = nil,
+             recordLog: Bool = false,
              terminalSummaryForTool: (@MainActor (ToolCall, PokiCore.ToolAnswer) -> String?)? = nil,
              onText: @escaping @MainActor (String) -> Void) async -> Outcome {
+        let startedAt = Date()
+        let logHandle: TaskExecutionLog.Handle? = recordLog
+            ? TaskExecutionLog.shared.begin(task: text, images: images, model: "\(provider.rawValue)/\(model.id)", session: sessionID, kind: "对话任务")
+            : nil
+        if let logHandle { taskLogBox.set(logHandle) }
+        var logEnd = "完成"
+        defer {
+            taskLogBox.set(nil)
+            if let logHandle { TaskExecutionLog.shared.end(logHandle, outcome: logEnd, seconds: Date().timeIntervalSince(startedAt)) }
+        }
         gate.reset()
         stall.reset()
         frameEcho.reset()
@@ -576,6 +594,7 @@ final class PiLoop {
                 }
             case .messageEnd(.assistant(let reply)):
                 if reply.stopReason == .error { failure.set(reply.errorMessage ?? "") }
+                if let logHandle { TaskExecutionLog.shared.response(logHandle, reply) }
                 let texts = reply.content.compactMap { block -> String? in
                     guard case .text(let content) = block else { return nil }
                     let text = content.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -584,6 +603,10 @@ final class PiLoop {
                 if !texts.isEmpty { timing?.firstOutput(.text, boundary: "message_end") }
                 timing?.record("model_complete", "stop=\(reply.stopReason.rawValue)")
                 if !texts.isEmpty { await MainActor.run { texts.forEach(onText) } }
+            case .toolExecutionStart(let callId, let toolName, let args):
+                if let logHandle { TaskExecutionLog.shared.toolStarted(logHandle, name: toolName, id: callId, args: args) }
+            case .toolExecutionEnd(let callId, let toolName, let result, let isError, let durationMs):
+                if let logHandle { TaskExecutionLog.shared.toolFinished(logHandle, name: toolName, id: callId, result: result, isError: isError, durationMs: durationMs) }
             default: break
             }
         }
@@ -594,15 +617,16 @@ final class PiLoop {
             }
         } catch {
             failure.set(error.localizedDescription)
+            if let logHandle { TaskExecutionLog.shared.note(logHandle, "模型调用失败：\(error.localizedDescription)") }
         }
         if gate.stopped {
             switch gate.ending {
-            case .waitingForReply: return .waitingForReply
-            case .authorizationDeclined: return .authorizationDeclined
-            case .manualUnlockRequired: return .manualUnlockRequired
-            case .overTurns: return .overTurns
-            case .stuck: return .stuck
-            default: return .stopped
+            case .waitingForReply: logEnd = "等待用户回复"; return .waitingForReply
+            case .authorizationDeclined: logEnd = "授权被拒绝"; return .authorizationDeclined
+            case .manualUnlockRequired: logEnd = "需要手动解锁"; return .manualUnlockRequired
+            case .overTurns: logEnd = "超过最大轮数"; return .overTurns
+            case .stuck: logEnd = "卡住（重复操作）"; return .stuck
+            default: logEnd = "已停止"; return .stopped
             }
         }
         if let message = failure.value {
@@ -613,7 +637,9 @@ final class PiLoop {
             }
             // The owner's message goes again with the next one, as with the direct clients.
             _ = agent.dropTrailingErroredAssistant()
-            return .failed(seen?.transportIssue?.words ?? Self.words(message, provider: provider))
+            let words = seen?.transportIssue?.words ?? Self.words(message, provider: provider)
+            logEnd = "失败：\(words)"
+            return .failed(words)
         }
         if let summary = terminalBox.currentSummary {
             let synthetic = AssistantMessage(

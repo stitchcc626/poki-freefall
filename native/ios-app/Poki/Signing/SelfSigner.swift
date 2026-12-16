@@ -64,6 +64,19 @@ final class SelfSigner {
         let build: String
         let source: String?
         let source_notice: String?
+        let published_at: String?
+        let notes: String?
+
+        init(tag: String, version: String, build: String, source: String?, source_notice: String?,
+                    published_at: String? = nil, notes: String? = nil) {
+            self.tag = tag
+            self.version = version
+            self.build = build
+            self.source = source
+            self.source_notice = source_notice
+            self.published_at = published_at
+            self.notes = notes
+        }
     }
 
     /// The unsigned update IPA the launcher downloaded and checked against SHA256SUMS, for 全能签.
@@ -87,6 +100,10 @@ final class SelfSigner {
     private(set) var teams: [Team] = []
     private(set) var ready: [String: Prepared] = [:]
     private(set) var latest: Release?
+    /// Every installable release with its notes, newest first: version history and rollback targets.
+    private(set) var releases: [Release] = []
+    private(set) var releasesError: String?
+    private(set) var loadingReleases = false
     private(set) var updateCheckError: String?
     /// What the signer is doing now, for the Setup page.
     private(set) var working: String?
@@ -558,6 +575,53 @@ final class SelfSigner {
     }
 
     func isNewer(_ rel: Release) -> Bool { isNewer(version: rel.version, build: rel.build) }
+
+    /// Looks up every installable release (newest first) with its notes. GitHub is the primary
+    /// source; the core falls back to Gitee by itself.
+    func loadReleases() async {
+        guard !loadingReleases else { return }
+        loadingReleases = true
+        defer { loadingReleases = false }
+        do {
+            releases = try await decode([Release].self, ["op": "list_releases"])
+            releasesError = nil
+        } catch {
+            releasesError = AppLocalization.text(LocalizedStringResource("Poki couldn’t load the version list. Check your internet connection and try again."))
+            log.add("signing", "listing releases: \(error.localizedDescription)")
+        }
+    }
+
+    /// The release matching the version and build installed on this phone, when the list has it.
+    func release(version: String, build: String) -> Release? {
+        releases.first { $0.version == version && $0.build == build }
+    }
+
+    /// Downloads one chosen release's unsigned IPA (a rollback target or another documented
+    /// version), checked against that release's SHA256SUMS, for an external signing app such as
+    /// 全能签. Works without an Apple Account; nothing is signed or installed here.
+    func fetchReleaseForExternalSigning(_ release: Release) async -> URL? {
+        guard working == nil, installFinish == .idle else { return nil }
+        var downloaded: URL?
+        await run(AppLocalization.text(LocalizedStringResource("Downloading this version for 全能签"))) {
+            let fetched: FetchedUpdate
+            do {
+                fetched = try await self.decode(FetchedUpdate.self, ["op": "fetch_release", "tag": release.tag])
+            } catch {
+                let code = (error as? SignerError)?.code ?? ""
+                if error.localizedDescription.contains("is not available") {
+                    throw SignerError(message: AppLocalization.text(LocalizedStringResource("This version is not available for download. Choose another version.")), code: code)
+                }
+                throw SignerError(message: AppLocalization.text(LocalizedStringResource("Poki couldn’t download this version. Check your internet connection and try again.")), code: code)
+            }
+            let url = URL(fileURLWithPath: fetched.ipa)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw SignerError(message: AppLocalization.text(LocalizedStringResource("Poki couldn’t download the update. Check your internet connection and try again.")), code: "")
+            }
+            downloaded = url
+        }
+        guard lastError == nil else { return nil }
+        return downloaded
+    }
 
     func isNewer(version: String, build: String) -> Bool {
         let installed = (installedVersion, Int(installedBuild) ?? 0)

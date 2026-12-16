@@ -392,6 +392,47 @@ pub async fn latest_gitee() -> Result<Release> {
     pick(&gitee_list().await?, Channel::Beta).ok_or_else(|| Error::msg("No Beta release with an installable IPA is available on Gitee. Try again later."))
 }
 
+/// Every installable Beta release, newest version/build first: the version history the app
+/// lists (release notes and rollback targets). Pure part, unit-tested without the network.
+fn history_from(list: &[GhRelease]) -> Vec<Release> {
+    let mut out: Vec<Release> = list.iter()
+        .filter_map(installable)
+        .filter(|(c, _)| *c == Channel::Beta)
+        .map(|(_, r)| r)
+        .collect();
+    out.sort_by(|a, b| {
+        version_key(&full(&b.version, &b.build))
+            .cmp(&version_key(&full(&a.version, &a.build)))
+            .then_with(|| b.published_at.cmp(&a.published_at))
+    });
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|r| seen.insert(r.tag.clone()));
+    out
+}
+
+/// One installable Beta release by its exact tag (a rollback target chosen from `history`).
+fn by_tag_in(list: &[GhRelease], tag: &str) -> Option<Release> {
+    let tag = tag.trim();
+    if tag.is_empty() { return None; }
+    list.iter().filter_map(installable).find(|(c, r)| *c == Channel::Beta && r.tag == tag).map(|(_, r)| r)
+}
+
+/// The installable Beta releases with their notes, newest first. GitHub first, Gitee on failure.
+pub async fn history() -> Result<Vec<Release>> {
+    let list = app_list().await?;
+    let releases = history_from(&list);
+    if releases.is_empty() {
+        return Err(Error::msg("No Beta release with an installable IPA is available. Try again later."));
+    }
+    Ok(releases)
+}
+
+/// A specific Beta release by tag, from the same sources as `history` (GitHub, then Gitee).
+pub async fn by_tag(tag: &str) -> Result<Release> {
+    let list = app_list().await?;
+    by_tag_in(&list, tag).ok_or_else(|| Error::msg(format!("Release {tag} is not available. Choose another version.")))
+}
+
 /// Update information in the legacy channel-list response format.
 #[derive(Debug, Clone, Serialize)]
 pub struct ChannelInfo {
@@ -1141,6 +1182,27 @@ mod tests {
         assert_eq!(pick_desktop(&desk, Channel::Beta, "-macos.dmg").unwrap().2, "0.3.0");
         assert!(version_key("0.3.0") > version_key("0.3.0-beta.1"));
         assert!(version_key("0.3.0-beta.1") > version_key("0.2.2-618"));
+    }
+
+    #[test]
+    fn history_lists_installable_betas_newest_first_with_notes() {
+        let mut old = gh("app-2.0-beta.6", true, "2026-12-15T05:00:00Z", Some("Poki-external-2.0-6.ipa"));
+        old.body = Some("build 6 notes".into());
+        let mut new = gh("app-2.0-beta.7", true, "2026-12-16T05:00:00Z", Some("Poki-external-2.0-7.ipa"));
+        new.body = Some("build 7 notes".into());
+        let no_ipa = gh("app-2.0-beta.8", true, "2026-12-17T05:00:00Z", None);
+        let stable = gh("app-2.0", false, "2026-12-10T05:00:00Z", Some("Poki-external-2.0.ipa"));
+        let alpha = gh("app-2.1-alpha.1", true, "2026-12-17T05:00:00Z", Some("Poki-external-2.1-8.ipa"));
+        let list = vec![old, new.clone(), no_ipa, stable, alpha];
+        let history = history_from(&list);
+        let tags: Vec<&str> = history.iter().map(|r| r.tag.as_str()).collect();
+        assert_eq!(tags, vec!["app-2.0-beta.7", "app-2.0-beta.6"]);
+        assert_eq!(history[0].notes, "build 7 notes");
+        assert_eq!((history[0].version.as_str(), history[0].build.as_str()), ("2.0", "7"));
+        assert_eq!(by_tag_in(&list, "app-2.0-beta.7").unwrap().tag, "app-2.0-beta.7");
+        assert_eq!(by_tag_in(&list, " app-2.0-beta.6 ").unwrap().build, "6");
+        assert!(by_tag_in(&list, "app-2.0-beta.8").is_none());
+        assert!(by_tag_in(&list, "").is_none());
     }
 }
 

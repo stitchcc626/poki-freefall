@@ -247,3 +247,15 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - Gitee 仓库：https://gitee.com/stitchxin/poki-freefall （public）；`app-2.0-beta.7` 发行版含 part1/part2/SHA256SUMS。
 - 版本：`CURRENT_PROJECT_VERSION = 7`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-7.ipa`；发布与校验记录见 `docs/github-updates.md`。
 
+## 15. 任务执行日志、版本说明与版本回退（build 8）
+
+- 任务执行日志（`Poki/Sessions/TaskExecutionLog.swift` + `TaskLogViews.swift`）：
+  - 每次对话任务一条日志（保留最近 30 条，存于 Application Support/task-logs）：用户指令与图片文件引用、每次模型请求（system/user/assistant/toolResult 全文，图片写入 `shots-<id>/` 并以内容哈希命名引用）、每次模型响应（文本、思考、工具调用、停止原因、用量、耗时）、每次工具调用的完整参数与完整结果、错误与结局、总耗时。
+  - 全部写入在私有串行队列（`.utility`）完成，任务只递交值即返回；写盘或格式化失败只丢弃该条日志，不影响任务执行。API Key 等凭据不记录（不记录请求头），并掩码 `sk-…` / `Bearer …` / token 形式的文本。
+  - `PiLoop.run(recordLog: true)`（`ChatModel` 主任务处启用）在 `streamFn` 记录完整请求，在 `agent.subscribe` 记录模型响应、`toolExecutionStart/End` 工具调用与结果、以及失败/停止结局。
+  - 界面：设置 › 任务日志（列表、详情、`导出日志` 按钮经 `UpdateShareSheet`（UIActivityViewController）导出为 .txt）。
+- 版本更新内容：`scripts/make-release-notes.py` 将 `docs/releases/app-*.md` 打包为 `native/ios-app/Shared/ReleaseNotes.json`（随包资源）；`ReleaseNotesCatalog` 读取。设置 › 签名与更新 › 当前版本更新内容展示已安装版本的说明，离线可读。
+- 历史版本更新内容：`release::history()` / `release::by_tag()`（`desktop/core/src/release.rs`）按 GitHub 主源、失败回退 Gitee 聚合可安装 Beta 版本；launcher 新增 `list_releases` 与 `fetch_release` op。`SelfSigner.loadReleases()` 拉取列表；`VersionHistory.merged` 与打包说明合并；设置 › 签名与更新 › 历史版本与回退列出全部版本，点开可看完整说明。
+- 版本回退：版本详情页按钮「回退到此版本」（较新版本显示「更新到此版本」）→ 确认 → `SelfSigner.fetchReleaseForExternalSigning(_:)` 调 launcher `fetch_release` 下载该 tag 的 IPA（SHA-256 校验不变）→ 系统分享面板交全能签签名安装；失败显示中文提示。
+- 版本：`CURRENT_PROJECT_VERSION = 8`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-8.ipa`；发布与校验记录见 `docs/github-updates.md`。
+

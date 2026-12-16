@@ -13246,6 +13246,16 @@
         }
       }
     },
+    "Current Version Notes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前版本更新内容"
+          }
+        }
+      }
+    },
     "Custom": {
       "localizations": {
         "zh-Hans": {
@@ -14742,6 +14752,16 @@
         }
       }
     },
+    "Downloading this version for 全能签": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在为此版本下载全能签安装包"
+          }
+        }
+      }
+    },
     "Dream": {
       "comment": "The name of Poki's overnight pass over memories. A name: never translated.",
       "extractionState": "manual",
@@ -16005,6 +16025,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "已過期"
+          }
+        }
+      }
+    },
+    "Export Failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出失败"
+          }
+        }
+      }
+    },
+    "Export Log": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出日志"
           }
         }
       }
@@ -19959,6 +19999,16 @@
         }
       }
     },
+    "Installed Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已安装版本"
+          }
+        }
+      }
+    },
     "Installed on iPhone": {
       "localizations": {
         "en": {
@@ -22448,6 +22498,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "即時語音使用 OpenAI Realtime，需在「PokiFreeFall › 大腦」中新增 OpenAI API 金鑰。輸入框聽寫支援所有模型。"
+          }
+        }
+      }
+    },
+    "Loading…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载…"
           }
         }
       }
@@ -25689,6 +25749,16 @@
         }
       }
     },
+    "No release notes for this version.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本暂无更新内容。"
+          }
+        }
+      }
+    },
     "No results": {
       "extractionState": "manual",
       "localizations": {
@@ -25719,6 +25789,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "無來源"
+          }
+        }
+      }
+    },
+    "No task logs yet. Logs keep the latest 30 tasks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无任务日志。日志最多保留最近 30 个任务。"
           }
         }
       }
@@ -32699,6 +32779,16 @@
         }
       }
     },
+    "Poki couldn’t download this version. Check your internet connection and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 无法下载此版本，请检查网络连接后重试。"
+          }
+        }
+      }
+    },
     "Poki couldn’t establish a secure connection. Use the hostname on the server’s certificate and check that iOS trusts it.": {
       "localizations": {
         "en": {
@@ -32717,6 +32807,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "PokiFreeFall 無法建立安全連線。請使用伺服器憑證上的主機名稱，並確認 iOS 信任該憑證。"
+          }
+        }
+      }
+    },
+    "Poki couldn’t load the version list. Check your internet connection and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 无法加载版本列表，请检查网络连接后重试。"
+          }
+        }
+      }
+    },
+    "Poki couldn’t open the share sheet. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 无法打开分享面板，请重试。"
+          }
+        }
+      }
+    },
+    "Poki couldn’t prepare the log file. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 无法准备日志文件，请重试。"
           }
         }
       }
@@ -32783,6 +32903,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "PokiFreeFall 會自動重新下載。"
+          }
+        }
+      }
+    },
+    "Poki downloads this version’s unsigned IPA from GitHub (Gitee when GitHub is unavailable) and checks it against SHA256SUMS. The system share sheet then opens: choose 全能签 there to sign and install it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 会从 GitHub（不可用时回退到 Gitee）下载此版本的未签名 IPA，并按 SHA256SUMS 校验。随后打开系统分享面板，请在其中选择全能签完成签名安装。"
           }
         }
       }
@@ -33925,6 +34055,16 @@
         }
       }
     },
+    "Poki reads the version list from GitHub first and falls back to Gitee. Versions bundled with this app stay readable while offline.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本列表优先从 GitHub 读取，失败时回退到 Gitee；随应用打包的版本说明在离线时也能查看。"
+          }
+        }
+      }
+    },
     "Poki receives updates from the selected release channel.": {
       "localizations": {
         "en": {
@@ -34678,6 +34818,16 @@
         }
       }
     },
+    "Poki will download and verify the unsigned IPA for this version, then open the share sheet. Nothing is installed automatically.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 会下载并校验此版本的未签名 IPA，然后打开系统分享面板。应用不会自动安装。"
+          }
+        }
+      }
+    },
     "Poki will open Settings. Go to **Privacy & Security › Developer Mode** and tap **Pair with Poki**.": {
       "extractionState": "manual",
       "localizations": {
@@ -35325,6 +35475,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "代理本機連線介面"
+          }
+        }
+      }
+    },
+    "Published": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布日期"
           }
         }
       }
@@ -36265,6 +36425,16 @@
         }
       }
     },
+    "Release Notes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新内容"
+          }
+        }
+      }
+    },
     "Release pending cleanup": {
       "localizations": {
         "zh-Hans": {
@@ -36325,6 +36495,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "鬆開傳送，上滑取消。"
+          }
+        }
+      }
+    },
+    "Released Versions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发布版本"
           }
         }
       }
@@ -37143,6 +37323,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "撤銷訪問許可權"
+          }
+        }
+      }
+    },
+    "Roll Back": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回退"
+          }
+        }
+      }
+    },
+    "Roll Back to This Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回退到此版本"
+          }
+        }
+      }
+    },
+    "Roll Back to This Version?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回退到此版本？"
           }
         }
       }
@@ -43914,6 +44124,26 @@
         }
       }
     },
+    "Task Log": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务日志"
+          }
+        }
+      }
+    },
+    "Task Logs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务日志"
+          }
+        }
+      }
+    },
     "Task Started": {
       "localizations": {
         "zh-Hans": {
@@ -48086,6 +48316,16 @@
         }
       }
     },
+    "This version is not available for download. Choose another version.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本暂不可下载，请选择其他版本。"
+          }
+        }
+      }
+    },
     "Thoughtful and composed": {
       "localizations": {
         "en": {
@@ -50381,6 +50621,16 @@
         }
       }
     },
+    "Update": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        }
+      }
+    },
     "Update Available": {
       "localizations": {
         "zh-Hans": {
@@ -50502,6 +50752,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新磁碟映像"
+          }
+        }
+      }
+    },
+    "Update to This Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新到此版本"
+          }
+        }
+      }
+    },
+    "Update to This Version?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新到此版本？"
           }
         }
       }
@@ -51260,6 +51530,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "版本"
+          }
+        }
+      }
+    },
+    "Version History & Rollback": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史版本与回退"
           }
         }
       }
@@ -53042,6 +53322,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "你已允許"
+          }
+        }
+      }
+    },
+    "You are using this version.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前正在使用此版本。"
           }
         }
       }
