@@ -193,3 +193,12 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
   - OpenAI Decisions：POST `/go/openai/v1/decisions`，body 为 OpenAI Decisions 的 `input` + `questions[]` 格式；返回 `choice=yes confidence=0.9`。
   - 结果：`JEV_ADAPTER_OK`。
 - 未验证项：真机安装/启动/桌面图标与设置 UI 的实际显示；真实第三方 Base URL/Key 的实际对话与感知请求（本机无凭据、无 iPhone 运行环境；需在安装后使用界面 Test Connection 及一次真实决策/感知任务确认）；提示词/开关跨进程重启的持久化在 Linux Foundation 的 `UserDefaults.standard` 不落盘，故该重启步骤仅由 iOS 标准 `UserDefaults` 写入/读取代码路径保证，未在真机执行。
+
+## 10. GitHub 仓库统一更新源与 build 3 发布
+
+- 仓库：`https://github.com/stitchcc626/poki-freefall`，默认分支 `main`，仓库已设为 public；远程 `origin` 指向该仓库。
+- 更新实现：`desktop/core/src/release.rs` 的 `DEFAULT_REPO = "stitchcc626/poki-freefall"`，`repo()` 固定返回该仓库（不再读取 `POKI_RELEASE_REPO`）；`list()` 直接读取本仓库 GitHub Releases，不再读取 R2 `releases.poki.bot` 目录，也不再产生“回退 GitHub”提示；`config/release-source.json` 置空；`desktop/mac/.../Models.swift` 与 `desktop/Cargo.toml` 的仓库元数据同步。
+- 版本：已交付的 2.0 (2) IPA 保持为 `output/PokiFreeFall-2.0-unsigned.ipa`（并备份为 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；仓库 `main` 的 `CURRENT_PROJECT_VERSION` 升为 3，构建产物为 `output/Poki-external-2.0-3.ipa`（版本 2.0、build 3、arm64 无签名、113,816,917 字节，SHA-256 `6228613d1d0d8c4e141b292c6fb94355fb6dd9502fa52f3b897a514c9ce2cb16`）。
+- GitHub Release：tag `app-2.0-beta.3`（prerelease），资产 `Poki-external-2.0-3.ipa` 与 `SHA256SUMS`；发布 URL `https://github.com/stitchcc626/poki-freefall/releases/tag/app-2.0-beta.3`。
+- 发布工具：`scripts/release/github-release.py`（支持 `make-public` / `publish`，token 取自 `GITHUB_TOKEN` 或 `~/.dsh/github-ios.json`，不打印）；`desktop/core/examples/verify_update.rs` 与 `verify_fetch.rs` 用于真实更新检查与下载校验；详见 `docs/github-updates.md`。
+- 验证：`release::fetch` 直连 Release 下载 IPA 并通过 `SHA256SUMS` 校验（`DIRECT_FETCH_OK`，缓存文件 sha256 与上值一致）；`release::latest()` 真实 GitHub API 识别 2.0 (3) 的验证结果见 `docs/github-updates.md` 末尾。
