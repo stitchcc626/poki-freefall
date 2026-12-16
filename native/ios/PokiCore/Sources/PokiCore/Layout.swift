@@ -1,0 +1,352 @@
+import Foundation
+
+/// Where things are on one read of the screen: what lies on top of an element, the point a tap on it
+/// can reach, and the part of a scrolling list a swipe should start in. Facts from the frames only.
+struct Layout {
+    let all: [Element]
+    let screen: Rect
+
+    private let isDocumentOrdered: Bool
+    private let hasTextDescendant: [Bool]
+    private let hasAnyDescendant: [Bool]
+    private let scrollerElements: [Element]
+    private let barCoverCandidates: [(index: Int, element: Element)]
+    private let nonBarCoverCandidates: [(index: Int, element: Element)]
+
+    init(all: [Element], screen: ScreenSize) {
+        self.all = all
+        let rect = Rect(x: 0, y: 0, width: screen.width, height: screen.height)
+        self.screen = rect
+
+        let n = all.count
+        var ordered = n > 0
+        if n > 1 {
+            for i in 1..<n {
+                if all[i - 1].node >= all[i].node {
+                    ordered = false
+                    break
+                }
+            }
+        }
+
+        var textDesc = [Bool](repeating: false, count: n)
+        var anyDesc = [Bool](repeating: false, count: n)
+        var properlyNested = ordered
+
+        if ordered {
+            var stack: [Int] = []
+            stack.reserveCapacity(32)
+            for i in 0..<n {
+                let e = all[i]
+                while let last = stack.last, all[last].end < e.node {
+                    stack.removeLast()
+                }
+                if let parent = stack.last {
+                    if all[parent].end < e.end {
+                        properlyNested = false
+                        break
+                    }
+                    anyDesc[parent] = true
+                    if e.hasText {
+                        var k = stack.count - 1
+                        while k >= 0 {
+                            let anc = stack[k]
+                            if textDesc[anc] { break }
+                            textDesc[anc] = true
+                            k -= 1
+                        }
+                    }
+                }
+                if e.end > e.node {
+                    stack.append(i)
+                }
+            }
+        }
+
+        if !properlyNested {
+            textDesc = [Bool](repeating: false, count: n)
+            anyDesc = [Bool](repeating: false, count: n)
+            for i in 0..<n {
+                let c = all[i]
+                if c.end <= c.node { continue }
+                for j in 0..<n where c.contains(all[j]) {
+                    anyDesc[i] = true
+                    if all[j].hasText {
+                        textDesc[i] = true
+                        break
+                    }
+                }
+            }
+        }
+
+        self.isDocumentOrdered = properlyNested
+        self.hasTextDescendant = textDesc
+        self.hasAnyDescendant = anyDesc
+
+        var scrollers: [Element] = []
+        var barCands: [(index: Int, element: Element)] = []
+        var nonBarCands: [(index: Int, element: Element)] = []
+        let halfScreenArea = 0.5 * rect.area
+        for i in 0..<n {
+            let c = all[i]
+            let isBar = Self.bars.contains(c.type)
+            let isScroller = Self.scrollers.contains(c.type)
+            if isScroller { scrollers.append(c) }
+            guard c.hasText || textDesc[i] else { continue }
+            if isBar {
+                barCands.append((i, c))
+            } else if !isScroller && c.frame.area < halfScreenArea {
+                nonBarCands.append((i, c))
+            }
+        }
+        self.scrollerElements = scrollers
+        self.barCoverCandidates = barCands
+        self.nonBarCoverCandidates = nonBarCands
+    }
+
+    /// Bars sit on top of the content wherever they are in the tree.
+    static let bars: Set<String> = ["NavigationBar", "TabBar", "Toolbar", "Keyboard", "StatusBar"]
+    static let scrollers: Set<String> = ["ScrollView", "Table", "CollectionView", "WebView"]
+    /// What a bar at the bottom of the screen is made of; a Cell or a text there is a row.
+    static let chromeTypes: Set<String> = ["Other", "Group", "Image", "Button", "Toolbar", "TabBar", "NavigationBar", "SegmentedControl"]
+
+    private func indexOf(node: Int) -> Int? {
+        if isDocumentOrdered {
+            var lo = 0, hi = all.count
+            while lo < hi {
+                let mid = (lo + hi) >> 1
+                let v = all[mid].node
+                if v == node { return mid }
+                if v < node { lo = mid + 1 } else { hi = mid }
+            }
+            return nil
+        }
+        return all.firstIndex { $0.node == node }
+    }
+
+    private func firstNonBarAfter(_ endNode: Int) -> Int {
+        guard isDocumentOrdered else { return 0 }
+        var lo = 0, hi = nonBarCoverCandidates.count
+        while lo < hi {
+            let mid = (lo + hi) >> 1
+            if nonBarCoverCandidates[mid].element.node <= endNode {
+                lo = mid + 1
+            } else {
+                hi = mid
+            }
+        }
+        return lo
+    }
+
+    /// The elements drawn over `target`: bars, and elements later in the tree that are neither inside
+    /// it nor around it and that are not big containers (half the screen or more holds things, it
+    /// does not cover them).
+    ///
+    /// Not covers: a bar or a textless frame that wholly encloses the target (the control sits in it:
+    /// a Send button in an input bar or a keyboard, listed apart from it), and a textless frame with
+    /// nothing listed inside it (a transparent host view).
+    func covers(_ target: Element) -> [Element] {
+        var matched: [(index: Int, element: Element)] = []
+        let tf = target.frame
+        let tx = tf.x, ty = tf.y, tmaxX = tf.maxX, tmaxY = tf.maxY
+
+        for entry in barCoverCandidates {
+            let c = entry.element
+            guard c.node != target.node, !c.contains(target), !target.contains(c), c.frame.intersects(tf) else { continue }
+            let cf = c.frame
+            let encloses = cf.x <= tx + 0.5 && cf.y <= ty + 0.5 && cf.maxX >= tmaxX - 0.5 && cf.maxY >= tmaxY - 0.5
+            if encloses { continue }
+            matched.append(entry)
+        }
+
+        let start = firstNonBarAfter(target.end)
+        if start < nonBarCoverCandidates.count {
+            for idx in start..<nonBarCoverCandidates.count {
+                let entry = nonBarCoverCandidates[idx]
+                let c = entry.element
+                guard c.node > target.end, c.node != target.node, !c.contains(target), !target.contains(c), c.frame.intersects(tf) else { continue }
+                if !c.hasText {
+                    let cf = c.frame
+                    let encloses = cf.x <= tx + 0.5 && cf.y <= ty + 0.5 && cf.maxX >= tmaxX - 0.5 && cf.maxY >= tmaxY - 0.5
+                    if encloses { continue }
+                }
+                // What scrolls inside a list is drawn under everything outside that list (a floating
+                // button, a search field, a Select button over a photo grid), wherever it comes in the tree.
+                var insideForeignScroller = false
+                for s in scrollerElements {
+                    if s.contains(c) && !s.contains(target) {
+                        insideForeignScroller = true
+                        break
+                    }
+                }
+                if insideForeignScroller { continue }
+                matched.append(entry)
+            }
+        }
+
+        if matched.count > 1 {
+            matched.sort { $0.index < $1.index }
+        }
+        return matched.map(\.element)
+    }
+
+    private static let nonCollapsedTypes: Set<String> = ["StaticText", "TextView", "TextField", "SecureTextField", "Keyboard"]
+    private static let soloCoverTypes: Set<String> = ["Button", "Cell", "Image", "Link", "Other"]
+
+    /// Fast O(log N) equivalent of `isCollapsed(_:in:)` using precomputed subtree flags.
+    func isCollapsed(_ e: Element) -> Bool {
+        guard !e.fromPicture, e.frame.height >= 40, !Self.nonCollapsedTypes.contains(e.type) else { return false }
+        guard e.type == "WebView" || e.text.count >= 60 else { return false }
+        if let idx = indexOf(node: e.node), all[idx].end == e.end {
+            return !hasTextDescendant[idx]
+        }
+        return !all.contains { e.contains($0) && $0.hasText }
+    }
+
+    /// Fast O(log N) equivalent of `coversScreenAlone(_:in:screen:)` using precomputed subtree flags.
+    func coversScreenAlone(_ e: Element) -> Bool {
+        guard !e.fromPicture, Self.soloCoverTypes.contains(e.type), screen.width < 10_000 else { return false }
+        guard e.frame.width * e.frame.height >= screen.width * screen.height / 3 else { return false }
+        if let idx = indexOf(node: e.node), all[idx].end == e.end {
+            return !hasAnyDescendant[idx]
+        }
+        return !all.contains { e.contains($0) }
+    }
+
+    /// Where to touch `target`: its centre when that is on screen and under nothing in the tree,
+    /// else the free point of it nearest to its centre, else the centre of its visible part with
+    /// `over` naming what the tree puts on top of it. Nil only when no part of it is on the screen.
+    func touchPoint(_ target: Element) -> (point: (x: Double, y: Double), over: String?, free: Bool)? {
+        let visible = target.frame.intersection(screen)
+        guard visible.width >= 2, visible.height >= 2 else { return nil }
+        let covering = covers(target)
+        let over = covering.map(\.frame)
+        func free(_ p: (x: Double, y: Double)) -> Bool { !over.contains { $0.contains(p) } }
+        // An element cut by the screen's edge is touched at the centre of its visible part, not at
+        // the point of it nearest its own centre (gym: a tap at the screen's bottom edge, y 874).
+        let centre = visible.contains(target.frame.centre) ? target.frame.centre : visible.centre
+        if free(centre) { return (centre, nil, true) }
+        var best: (point: (x: Double, y: Double), distance: Double)?
+        let steps = 9
+        for i in 0..<steps {
+            for j in 0..<steps {
+                let p = (x: visible.x + visible.width * (Double(i) + 0.5) / Double(steps), y: visible.y + visible.height * (Double(j) + 0.5) / Double(steps))
+                guard free(p) else { continue }
+                let d = hypot(p.x - centre.x, p.y - centre.y)
+                if best == nil || d < best!.distance { best = (p, d) }
+            }
+        }
+        let names = covering.prefix(2).map { "\($0.type)\($0.text.isEmpty ? "" : " \"\($0.text.prefix(30))\"")" }.joined(separator: " and ")
+        if let best { return (best.point, covering.isEmpty ? nil : names, true) }
+        return (visible.centre, names.isEmpty ? nil : names, false)
+    }
+
+    /// Why `touchPoint` found nothing, in words.
+    func unreachable(_ target: Element) -> String {
+        "its frame \(target.frame.described) is off the screen (\(Int(screen.width))x\(Int(screen.height)) points)"
+    }
+
+    /// The biggest scrolling container on screen, or the one named.
+    func scroller(_ named: Element?) -> Element? {
+        if let named { return named }
+        return all.filter { Self.scrollers.contains($0.type) }.max { $0.frame.intersection(screen).area < $1.frame.intersection(screen).area }
+    }
+
+    /// The part of the list a swipe should start and end in: the list's frame on screen, less the bars
+    /// and anything spanning most of its width that is drawn over it (a reply bar, a tab bar), less the
+    /// screen edges where swipes are the system's (Home, Notification Centre).
+    func swipeArea(_ named: Element?) -> Rect {
+        let list = scroller(named)
+        var area = (list?.frame ?? screen).intersection(screen)
+        if area.height < 80 || area.width < 80 { area = screen }
+        // Only what sits on the list's top or bottom edge is a bar over it. Rows an app lists beside
+        // the list instead of inside it lie across the middle and are what the finger should move.
+        let list0 = area
+        // Anything wide in the screen's bottom 160 points counts as a bar too, whatever its type
+        // (gym: Safari's address capsule is an Other over an Image, and a drag from it opened the
+        // tab overview), unless it is part of the list or a row (apps list rows beside the list).
+        let low = all.filter { e in Self.chromeTypes.contains(e.type) && e.frame.y >= screen.height - 160 && !(list.map { $0.contains(e) } ?? false) && e.node != list?.node }
+        let overElements = ((list.map(covers) ?? all.filter { Self.bars.contains($0.type) }) + low)
+            .filter { $0.frame.width >= 0.5 * list0.width && $0.frame.height <= 0.35 * list0.height }
+        let over = overElements.map(\.frame)
+        // A bar sits on the list's bottom edge; a bar-like element (not a row) in the list's bottom
+        // third counts too (the capsule ends 50 points above the web view's bottom).
+        for e in overElements {
+            let c = e.frame
+            let atEdge = c.maxY >= list0.maxY - 2
+            let lowChrome = Self.chromeTypes.contains(e.type) && c.y >= list0.maxY - 0.3 * list0.height
+            if (atEdge || lowChrome) && c.y > list0.y { area.height = max(0, min(area.maxY, c.y) - area.y) }
+        }
+        for c in over where c.y <= list0.y + 2 && c.maxY < list0.maxY {
+            let top = min(area.maxY, max(area.y, c.maxY))
+            area.height = area.maxY - top
+            area.y = top
+        }
+        let top = max(area.y, screen.height * 0.06), bottom = min(area.maxY, screen.height - 40)
+        if bottom - top < 80 {
+            let middle = screen.height / 2
+            return Rect(x: area.x, y: middle - screen.height * 0.3, width: area.width, height: screen.height * 0.6)
+        }
+        return Rect(x: area.x, y: top, width: area.width, height: bottom - top)
+    }
+}
+
+// MARK: The list a read answers with
+
+extension Element {
+    /// A scroll indicator: thin, and named a scroll bar (as UIKit names them in English), or typed so.
+    var isScrollBar: Bool {
+        if type == "ScrollBar" { return true }
+        return type == "Other" && min(frame.width, frame.height) <= 12 && text.lowercased().contains("scroll bar")
+    }
+}
+
+/// Types that only show text: dropped when an element around them already says it.
+let textOnlyTypes: Set<String> = ["StaticText", "Other", "Group", "TextView"]
+/// Types that only hold other elements: dropped when something to tap inside says the same.
+let holderTypes: Set<String> = ["Other", "Group", "Window", "ScrollView", "Table", "CollectionView"]
+
+/// The listable elements with the repeats taken out: scroll bars, text already said by an element
+/// around it (a post's text and then each of its lines), and holders that say what the button inside
+/// them says. `full` keeps everything.
+func lean(_ elements: [Element], full: Bool) -> [Element] {
+    if full { return elements }
+    let items = elements.filter { !$0.isScrollBar }
+    var drop = Set<Int>()
+    var around: [Int] = []
+    for (i, e) in items.enumerated() {
+        while let last = around.last, !items[last].contains(e) { around.removeLast() }
+        for a in around.reversed() {
+            let outer = items[a]
+            if textOnlyTypes.contains(e.type), outer.text.contains(e.text) { drop.insert(i); break }
+            if holderTypes.contains(outer.type), !textOnlyTypes.contains(e.type), outer.text == e.text { drop.insert(a) }
+        }
+        around.append(i)
+    }
+    return items.enumerated().filter { !drop.contains($0.offset) }.map(\.element)
+}
+
+/// One element that says a lot and has nothing listed inside it: an app collapsed a cell (a post with
+/// its buttons) into one element, so its parts cannot be named.
+func isCollapsed(_ e: Element, in all: [Element]) -> Bool {
+    guard !e.fromPicture, e.text.count >= 60 || e.type == "WebView", e.frame.height >= 40, !["StaticText", "TextView", "TextField", "SecureTextField", "Keyboard"].contains(e.type) else { return false }
+    return !all.contains { e.contains($0) && !$0.text.isEmpty }
+}
+
+/// One element with no part in the tree that covers a third of the screen or more: Photos' Library
+/// grid is one Button of 402x586 with the photos nowhere in the tree, so its centre is one photo
+/// among many. The listing says so, and that a point on the picture is the way in.
+func coversScreenAlone(_ e: Element, in all: [Element], screen: ScreenSize) -> Bool {
+    guard !e.fromPicture, ["Button", "Cell", "Image", "Link", "Other"].contains(e.type), screen.width < 10_000 else { return false }
+    guard e.frame.width * e.frame.height >= screen.width * screen.height / 3 else { return false }
+    return !all.contains { e.contains($0) }
+}
+
+/// FNV-1a: the same bytes give the same number, so an unchanged screenshot is seen as unchanged.
+func fingerprint(_ data: Data) -> UInt64 {
+    var hash: UInt64 = 0xcbf29ce484222325
+    data.withUnsafeBytes { raw in
+        for byte in raw.bindMemory(to: UInt8.self) { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+    }
+    return hash
+}

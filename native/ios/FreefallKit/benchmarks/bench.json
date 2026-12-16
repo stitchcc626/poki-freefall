@@ -1,0 +1,31 @@
+{
+  "baseline" : {
+    "firstCommandLatencyMs" : 682.3369730000268,
+    "totalMs" : 1325.8839430000517
+  },
+  "decisionRouting" : {
+    "fastHits" : 5,
+    "fastMisses" : 0,
+    "fastRouteMs" : 102.99994700000389,
+    "plannerOnlyMs" : 1501.8509310000227,
+    "questions" : 5
+  },
+  "freefallPipeline" : {
+    "executedBeforeStreamEnd" : 5,
+    "firstCommandLatencyMs" : 180.8823080000002,
+    "overlapRatio" : 0.8333333333333334,
+    "peakRiskInFlight" : 1,
+    "riskStartedBeforeStreamEnd" : 6,
+    "streamDurationMs" : 602.7655919999816,
+    "totalMs" : 723.278330000001
+  },
+  "scenario" : "6-line phone task",
+  "simulated" : {
+    "chunkDelayMs" : 100,
+    "commands" : 6,
+    "executeMs" : 40,
+    "riskMs" : 80,
+    "runs" : 3
+  },
+  "speedup" : 1.8331586721256392
+}
