@@ -290,3 +290,15 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
   - `mirror/shortcuts/Poki-Loopback.shortcut`（signed）与 `Poki-Loopback-unsigned.shortcut` 保存自 iCloud 原始快捷指令；`HistoryReconnect` 改为 `shortcuts://import-shortcut?url=…&name=Poki%20Loopback&silent=1`，文件地址为本仓库 GitHub raw 主源、Gitee raw 回退（轻量探测选择）。
 - 版本：`MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 2`，产物 `output/Poki-external-3.0-2.ipa`；发布与校验记录见 `docs/github-updates.md`。
 
+
+## 18. Linux 沙箱（iSH-ARM64）接入（3.0 build 3）
+
+- 新增 `native/ish/`（`libish.a`/`libish_emu.a`/`libfakefs.a`、62 个头文件、`alpine-rootfs.zip`、`libvdso.so.elf`、`RootfsPatch.bundle`、`patches/`）与 `Poki/Linux/`（`ISH/` ObjC 桥、`LinuxRootfsManager`、`LinuxShellExecutor`、`PokiFsRouter`、`LinuxSandbox`）。
+- 新工具 `shell`：`Harness.toolSpecs` 声明、`Harness.taskInstructions` 增加 `linuxShellInstructions`、`ChatModel.performCall` 的 `case "shell"` 调 `LinuxSandbox.shared.run(session:command:timeout:)`；默认超时 300 秒（上限 1800），输出按 64KB（头 32KB + 尾 32KB）截断，并发上限 3。
+- 根文件系统：bundle `alpine-rootfs.zip` → `Application Support/Poki/LinuxRootfs`；`.arch=aarch64`、`.rootfs-version=alpine-3.21.0-1` 校验，失败 move-aside 重装；首条命令 `mkdir -p /var/poki` 并 `cd /var/poki/workspace`（失败回退 `/root`）。
+- 文件路由：`PokiFsRouter` 通过 `installPathTranslateHandler` / `installPathReverseHandler` 把 `/var/poki/{workspace,attachments,offloads,browser}` 映射到 `Application Support/Poki/LinuxSessions/<sid>/…`。
+- 破甲：`FreefallMode.guarded(...)` 两处调用点不变；`PiLoop` 新增 `RefusalRecovery`（`RefusalDetector.isRefusal` → `recoveryNudge(attempt:)` 1–3；仅最终文本、仅 `maxTurns > 1` 的循环；第 4 次照常显示）。
+- 许可：`LICENSE` 追加 iSH-ARM64 GPLv3 声明与 `native/ish/LICENSE.iSH-*`；上游 AGPL 声明保留。
+- 版本：`MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 3`，产物 `output/Poki-external-3.0-3.ipa`（109,320,562 字节，SHA-256 `576f22c6…bde485`）；GitHub/Gitee `app-3.0-beta.3` 已发布。
+- 详细实施/验证与未实测项见 `docs/nanomuse-port-4-implementation.md`。
+

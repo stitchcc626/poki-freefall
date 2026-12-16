@@ -48,6 +48,18 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 3 — 内置 Linux 沙箱）
+
+### 3.0 build 3（iSH-ARM64 Alpine 沙箱 + shell 工具 + 拒答重试 + GPLv3 许可说明）
+- 代码推送：`main` = `847cc81`（`feat(linux): embed iSH-ARM64 Alpine sandbox with shell tool, refusal recovery and GPLv3 notice (3.0 build 3)`）；tag `app-3.0-beta.3` 指向 `847cc81`；GitHub 与 Gitee 均已推送 main 与 tag。
+- GitHub Release（匿名 API）：`app-3.0-beta.3`，`draft=false`，`prerelease=true`，资产 `Poki-external-3.0-3.ipa`（109,320,562 字节）与 `SHA256SUMS`（90 字节）。
+- Gitee Release（匿名 API）：`app-3.0-beta.3`，`prerelease=true`；资产 `Poki-external-3.0-3.ipa.part1`（60,000,000 字节）、`part2`（49,320,562 字节）、`SHA256SUMS`；分片拼接与 GitHub 完整 IPA 逐字节一致。
+- IPA 校验：主 App `nz.zheha.pokifreefall` / 3.0 (3)、Widget `nz.zheha.pokifreefall.widgets` / 3.0 (3)、无签名；主二进制 230,782,904 字节（arm64 Mach-O）；`ReleaseNotes.json` 9 个版本，最新 `app-3.0-beta.3`；包内 `alpine-rootfs.zip`（3,984,112 字节；523 条目，含 `alpine-rootfs/data/` 与 `meta.db`）、`libvdso.so.elf`（3,072 字节，aarch64 ELF）、`RootfsPatch.bundle`；二进制含 `ISHKernel` 119、`ISHShellExecutor` 62、`/var/poki/workspace` 4、`linuxShellInstructions` 7、`Freefall Unrestricted Mode` 2 等标记；符号含 `+[ISHKernel shared]`、`-[ISHKernel bootWithRootPath:]`。
+- iSH 源码：按 nanoMuse 子模块 pin `3f6384c7` 在 WSL 交叉编译 `libish.a`（508,208 字节）/ `libish_emu.a`（去重 gadgets 后重建，md5 `f4b8538368311377c666ec87a46802db`）/ `libfakefs.a`（22,184 字节），均 arm64 Mach-O；`bits.S` 4 个重复 gadget 本地补丁（`native/ish/patches/0001-remove-duplicate-gadgets-from-bits.S.patch`）。
+- 匿名双源下载校验（`verify_release_30b3.py`）：GitHub 完整 IPA 与 Gitee part1+part2 拼接均为 109,320,562 字节、SHA-256 `576f22c613a1e2ee8f161bc1f63b0b966a25d0825489348c60902a5356bde485`；`SHA256SUMS` 内容一致。
+- 未实测项（无真机交互环境）：沙箱 kernel boot（fakefs 挂载/PID 1/设备节点/procfs/devpts/DNS/fork guard）、rootfs 首次解压、`shell` 工具执行与 `/var/poki/workspace` 路由、并发/超时/取消、PiLoop 拒答重试的实际运行；仅验证到编译、链接、包内容与匿名下载哈希。本机既有降级：codex-voice 桩库、MLX 本地模型不可用。
+- 构建与实现记录：`docs/nanomuse-port-4-implementation.md`。
+
 ## 验证记录（2026-12-17，3.0 build 2）
 
 ### 3.0 build 2（OpenCode 全量模型 + 日志设置 + 默认操作提示词 + 自定义实时语音 + 资源镜像）
