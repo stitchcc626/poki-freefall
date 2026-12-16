@@ -548,7 +548,7 @@ final class PiLoop {
              terminalSummaryForTool: (@MainActor (ToolCall, PokiCore.ToolAnswer) -> String?)? = nil,
              onText: @escaping @MainActor (String) -> Void) async -> Outcome {
         let startedAt = Date()
-        let logHandle: TaskExecutionLog.Handle? = recordLog
+        let logHandle: TaskExecutionLog.Handle? = recordLog && TaskExecutionLog.isOn
             ? TaskExecutionLog.shared.begin(task: text, images: images, model: "\(provider.rawValue)/\(model.id)", session: sessionID, kind: "对话任务")
             : nil
         if let logHandle { taskLogBox.set(logHandle) }

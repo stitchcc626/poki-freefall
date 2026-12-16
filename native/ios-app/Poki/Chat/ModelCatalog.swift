@@ -1,5 +1,6 @@
 import Foundation
 import PiSwiftAI
+import PokiCore
 
 /// The models each account offers the text chat: a few fast defaults per type (no-thinking models such
 /// as GPT-6.1 Terra and Claude Haiku first), plus whatever the provider's own model list returns for
@@ -391,7 +392,8 @@ enum ModelCatalog {
         storage.defaults.set(ids, forKey: "models.listed.custom.\(id.uuidString)")
         storage.defaults.set(Date().timeIntervalSince1970, forKey: "models.listedAt.custom.\(id.uuidString)")
         clearFailures(.custom(id), storage: storage)
-        storage.defaults.set(voiceIDs(raw), forKey: "models.listed.voice.custom.\(id.uuidString)")
+        let keptVoice = storage.defaults.stringArray(forKey: "models.listed.voice.custom.\(id.uuidString)") ?? []
+        storage.defaults.set(Array(Set(voiceIDs(raw)).union(keptVoice)).sorted(), forKey: "models.listed.voice.custom.\(id.uuidString)")
         ModelKeys.saved += 1
         return ids.count
     }
@@ -519,6 +521,28 @@ enum ModelCatalog {
             request.setValue("PokiFreeFall/2.0", forHTTPHeaderField: "User-Agent")
         }
         return request
+    }
+
+    /// Every OpenCode model id this key can use, merged across OpenCode's catalogs: the chat
+    /// base's own list, its sibling inference catalog, the Go and OpenCode inference catalogs,
+    /// and the workspace Console list (`/console/api/v1/models`, every provider and model the
+    /// key can use). Chat and decision models only. A catalog this key may not read is skipped
+    /// while another answers; nil when no catalog answered at all.
+    static func openCodeIDs(base: String, key: String?, session: URLSession = .shared) async -> [String]? {
+        var lists: [[String]] = []
+        var answered = false
+        for address in OpenCodeModels.catalogAddresses(forBase: base) {
+            guard let request = try? customRequest(address: address, key: key) else { continue }
+            guard let (data, response) = try? await session.data(for: request),
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { continue }
+            answered = true
+            let ids = address.lowercased().contains("/console/")
+                ? OpenCodeModels.ids(fromConsoleJSON: data)
+                : OpenCodeModels.ids(fromModelsJSON: data)
+            if !ids.isEmpty { lists.append(ids) }
+        }
+        guard answered else { return nil }
+        return OpenCodeModels.merged(lists)
     }
 
     /// Uses draft credentials without changing the account or its cached models.

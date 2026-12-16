@@ -276,3 +276,17 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
   - 界面（`ReleaseNotesViews.swift` 的 `ReleaseDetailPage`）：分段选择"自动 / GitHub / Gitee"，下载中显示进度条、已下载/总大小、百分比与"取消下载"按钮；完成后显示"本次下载来源"。
 - 版本：`MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 1`，产物 `output/Poki-external-3.0-1.ipa`；发布与校验记录见 `docs/github-updates.md`。
 
+## 17. OpenCode 模型全量拉取、日志设置、默认操作提示词、自定义实时语音与资源镜像（3.0 build 2）
+
+- OpenCode 模型全量拉取：
+  - `PokiCore/OpenCodeModels.swift`：OpenAI 形状 `/models` 回答与 Console `/console/api/v1/models` 回答的解析、按 `type` 过滤（仅 chat/decision）、去重排序，以及 OpenCode 目录地址推导（聊天 base、`…/openai/v1` 对应的同级 `…/v1`、`/inference/go/v1`、`/inference/v1`、`/console/api/v1`）。
+  - `ModelCatalog.openCodeIDs(base:key:)` 依次读取这些目录并合并非空结果；无权限（如 403）或失败的目录被跳过；`ThirdPartyModels.availableModelIDs` 对 `opencode.ai` 主机优先返回该合并结果。
+  - 单测 `PokiCoreTests/OpenCodeModelsTests.swift`（5 项）通过。
+- 任务日志设置：`TaskExecutionLog.Level`（off/minimal/standard/full），UserDefaults 键 `tasklog.enabled`（默认 true）与 `tasklog.level`（默认 full）；`request/response` 仅 full 记录，`toolStarted/toolFinished` 记录于 full/standard，`note` 除 off 外均记录；`PiLoop.run` 仅在 `recordLog && TaskExecutionLog.isOn` 时开启日志。设置 › 任务日志页面新增“记录任务日志”开关与“日志详细程度”选择器。
+- 默认 iPhone 操作提示词：`Poki/Chat/PhoneOperatingGuide.swift` 的 `chat` 与 `voice` 文案；`Harness.taskInstructions` 两个分支与 `VoiceBehaviorSpec.build()` 默认追加。
+- 自定义供应商实时语音：`CustomProviderDetail` 新增“用于实时语音”开关（`VoiceDirect.set(.custom(id), on:, explicit: true)`）；`ModelTickList` 的 Add Model 扩展至 custom 的 voice 用途（写入 `models.listed.voice.custom.<id>` 并 `ModelCatalog.setVoice`）。语音会话沿用 `VoiceAccount.custom` 的 base/key 与 Realtime 流程。
+- 资源镜像：
+  - `mirror/DDI/Xcode_iOS_DDI_Cryptex/` 与 `mirror/DDI/Xcode_iOS_DDI_Personalized/` 保存来自 doronz88/DeveloperDiskImage 的全部文件；`DDI.swift` 的 `Kind.mirror` 改为本仓库 GitHub raw，新增 Gitee raw 回退，`ensure` 依次尝试。
+  - `mirror/shortcuts/Poki-Loopback.shortcut`（signed）与 `Poki-Loopback-unsigned.shortcut` 保存自 iCloud 原始快捷指令；`HistoryReconnect` 改为 `shortcuts://import-shortcut?url=…&name=Poki%20Loopback&silent=1`，文件地址为本仓库 GitHub raw 主源、Gitee raw 回退（轻量探测选择）。
+- 版本：`MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 2`，产物 `output/Poki-external-3.0-2.ipa`；发布与校验记录见 `docs/github-updates.md`。
+

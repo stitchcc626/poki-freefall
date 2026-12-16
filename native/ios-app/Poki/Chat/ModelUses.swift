@@ -540,7 +540,7 @@ struct ModelTickList: View {
                 if refreshes {
                     Button(loading ? "Reading the Model List…" : "Refresh Model List") { refresh() }.disabled(loading)
                 }
-                if case .custom = provider, use == .chat {
+                if case .custom = provider, use == .chat || use == .voice {
                     Button("Add Model", systemImage: "plus") { typed = ""; adding = true }
                 }
             } header: {
@@ -699,6 +699,18 @@ struct ModelTickList: View {
     private func addTyped() {
         let model = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard case .custom(let id) = provider, !model.isEmpty, var custom = CustomProviders.provider(id) else { return }
+        // A custom provider's Voice list: the model joins its listed realtime models and is ticked
+        // straight away, without touching the chat model list.
+        if use == .voice {
+            let key = "models.listed.voice.custom.\(id.uuidString)"
+            var listed = UserDefaults.standard.stringArray(forKey: key) ?? []
+            if !listed.contains(model) {
+                listed.append(model)
+                UserDefaults.standard.set(listed, forKey: key)
+            }
+            ModelCatalog.setVoice(model, on: true, for: .custom(id))
+            return
+        }
         if custom.model.isEmpty { custom.model = model } else if custom.model != model, !(custom.added ?? []).contains(model) {
             custom.added = (custom.added ?? []) + [model]
         }

@@ -242,6 +242,13 @@ enum ThirdPartyModels {
         }
         if let custom = connection.customProvider, let endpoint = custom.primary {
             let key = CustomProviders.key(custom.id, storage: storage)
+            // OpenCode answers different lists on different endpoints (chat base, Go/OpenCode
+            // inference catalogs, workspace Console). Read and merge them all so every model
+            // the key can use, including its decision models, is offered.
+            let host = URLComponents(string: endpoint.normalized)?.host?.lowercased() ?? ""
+            if host == "opencode.ai", let merged = await ModelCatalog.openCodeIDs(base: endpoint.normalized, key: key), !merged.isEmpty {
+                return merged
+            }
             var failure: Error = ModelCatalog.DiscoveryError.invalidAddress
             for address in modelListAddresses(endpoint.normalized) {
                 do {

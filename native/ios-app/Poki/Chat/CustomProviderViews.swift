@@ -59,6 +59,14 @@ struct CustomProviderDetail: View {
                 }
 
                 Section {
+                    Toggle("Use for Live Voice", isOn: Binding(get: { CustomProviders.provider(id)?.liveVoice == true }, set: { on in VoiceDirect.set(.custom(id), on: on, explicit: true); version = ModelKeys.saved }))
+                } header: {
+                    Text("Live Voice").settingsHeader()
+                } footer: {
+                    Text("When on, live voice uses the Realtime API at this provider’s first address with its key. Tick or add its realtime models under Voice.").settingsFooter()
+                }
+
+                Section {
                     ProviderUseRows(provider: .custom(id))
                 } header: {
                     Text("Use This Provider For").settingsHeader()

@@ -289,7 +289,7 @@ enum Harness {
         let countedScroll = includeCountedScroll ?? (MessageScrollTarget.messageCount(in: task) != nil)
         let countedScrollReply = includeCountedScrollReply ?? countedScroll
         if inSplitView {
-            var parts = [FreefallMode.guarded(splitViewInstructions), screenScrollInstruction]
+            var parts = [FreefallMode.guarded(splitViewInstructions), screenScrollInstruction, PhoneOperatingGuide.chat]
             if countedScroll { parts.append(countedScrollSection(includeReply: countedScrollReply)) }
             if SensesContext.offered { parts.append(SensesContext.brief) }
             if ApprovalClassifier.mode == .reply { parts.append(replyApprovals) }
@@ -297,7 +297,7 @@ enum Harness {
         }
         let namedBundleIDs = AppIconStore.bundleIDs(namedIn: task)
         let brief = SkillStore.shared.taskBrief(for: task, apps: namedBundleIDs)
-        var parts = [FreefallMode.guarded(systemPrompt(for: task, includeAutomaticUnlock: includeAutomaticUnlock)), screenScrollInstruction]
+        var parts = [FreefallMode.guarded(systemPrompt(for: task, includeAutomaticUnlock: includeAutomaticUnlock)), screenScrollInstruction, PhoneOperatingGuide.chat]
         if countedScroll { parts.append(countedScrollSection(includeReply: countedScrollReply)) }
         // Screen History reaches the chat through personal_context only (SensesContext).
         parts.append(chatToolInstructions(includeScreenHistory: false))

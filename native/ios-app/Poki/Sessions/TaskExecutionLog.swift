@@ -16,6 +16,25 @@ final class TaskExecutionLog: @unchecked Sendable {
     /// How many task logs stay on the phone; older ones are removed when a new task starts.
     static let keep = 30
 
+    /// How much each task log keeps. Off records nothing; Minimal keeps when a task ran, its
+    /// model and how it ended; Standard adds every tool call's arguments and full result; Full
+    /// adds every model request and model response text (the default).
+    enum Level: String, CaseIterable, Identifiable, Sendable {
+        case off, minimal, standard, full
+        var id: String { rawValue }
+    }
+    static let enabledKey = "tasklog.enabled"
+    static let levelKey = "tasklog.level"
+    static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    static var level: Level {
+        guard isEnabled else { return .off }
+        return Level(rawValue: UserDefaults.standard.string(forKey: levelKey) ?? "") ?? .full
+    }
+    /// Whether a task started now records a log (the setting is on).
+    static var isOn: Bool { level != .off }
+    static func setEnabled(_ on: Bool) { UserDefaults.standard.set(on, forKey: enabledKey) }
+    static func setLevel(_ level: Level) { UserDefaults.standard.set(level.rawValue, forKey: levelKey) }
+
     struct Handle: Sendable, Equatable {
         let id: String
         let file: URL
@@ -84,6 +103,7 @@ final class TaskExecutionLog: @unchecked Sendable {
 
     /// The full request the model was about to receive.
     func request(_ handle: Handle, messages: [PiSwiftAI.Message]) {
+        guard Self.level == .full else { return }
         queue.async { [weak self] in
             guard let self else { return }
             let body = self.renderRequest(messages, handle: handle)
@@ -93,6 +113,7 @@ final class TaskExecutionLog: @unchecked Sendable {
 
     /// The complete assistant message the model answered with.
     func response(_ handle: Handle, _ message: AssistantMessage) {
+        guard Self.level == .full else { return }
         queue.async { [weak self] in
             guard let self else { return }
             var out = "\n===== 模型响应 · \(Self.display(Date())) =====\n"
@@ -105,6 +126,7 @@ final class TaskExecutionLog: @unchecked Sendable {
     }
 
     func toolStarted(_ handle: Handle, name: String, id: String, args: [String: AnyCodable]) {
+        guard Self.level == .full || Self.level == .standard else { return }
         queue.async { [weak self] in
             guard let self else { return }
             let arguments = Self.json(args)
@@ -113,6 +135,7 @@ final class TaskExecutionLog: @unchecked Sendable {
     }
 
     func toolFinished(_ handle: Handle, name: String, id: String, result: AgentToolResult, isError: Bool, durationMs: Int?) {
+        guard Self.level == .full || Self.level == .standard else { return }
         queue.async { [weak self] in
             guard let self else { return }
             var out = "\n===== 工具结果 · \(name) · id=\(id) =====\n"
@@ -124,6 +147,7 @@ final class TaskExecutionLog: @unchecked Sendable {
 
     /// A line about the task itself: a failure, a stop, the outcome.
     func note(_ handle: Handle, _ line: String) {
+        guard Self.level != .off else { return }
         queue.async { [weak self] in
             self?.appendLocked(handle, "[记录 · \(Self.display(Date()))] \(Self.redact(line))\n")
         }

@@ -5,9 +5,34 @@ import SwiftUI
 struct TaskLogsPage: View {
     @State private var logs: [TaskExecutionLog.Summary] = []
     @State private var loading = true
+    @State private var loggingOn = TaskExecutionLog.isEnabled
+    @State private var logLevel = TaskExecutionLog.level == .off ? TaskExecutionLog.Level.full : TaskExecutionLog.level
 
     var body: some View {
         List {
+            Section {
+                Toggle("Record Task Logs", isOn: Binding(
+                    get: { loggingOn },
+                    set: { on in
+                        loggingOn = on
+                        TaskExecutionLog.setEnabled(on)
+                    }))
+                Picker("Log Detail", selection: Binding(
+                    get: { logLevel },
+                    set: { level in
+                        logLevel = level
+                        TaskExecutionLog.setLevel(level)
+                    })) {
+                    Text("Minimal (start, end, errors)").tag(TaskExecutionLog.Level.minimal)
+                    Text("Standard (tool calls and results)").tag(TaskExecutionLog.Level.standard)
+                    Text("Full (model requests and responses)").tag(TaskExecutionLog.Level.full)
+                }
+                .disabled(!loggingOn)
+            } header: {
+                Text("Logging")
+            } footer: {
+                Text("Logs are written off the task’s own path, so recording never slows a task down. Changes apply to the next task and to steps recorded after the change.")
+            }
             if loading {
                 HStack { ProgressView(); Text("Loading…") }
             } else if logs.isEmpty {

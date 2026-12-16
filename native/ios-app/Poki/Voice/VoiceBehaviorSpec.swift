@@ -162,9 +162,10 @@ struct VoiceBehaviorSpec: Decodable, Sendable {
             }
         }
 
-        let text = builtSections
+        let builtText = builtSections
             .map { "# \($0.title)\n" + $0.clauses.map(\.text).joined(separator: "\n") }
             .joined(separator: "\n\n")
+        let text = builtText + "\n\n# Fast, accurate operation\n" + PhoneOperatingGuide.voice
 
         return VoicePromptBuild(
             templateVersion: version,

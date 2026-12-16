@@ -1,0 +1,54 @@
+{
+  "files": [
+    {
+      "path": "DDI/Xcode_iOS_DDI_Cryptex/BuildManifest.plist",
+      "size": 804097,
+      "sha256": "537391eb2f37e604fc693f422c1568af97220067853e663391ba3e8258569d6e"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Cryptex/Image.dmg",
+      "size": 17239040,
+      "sha256": "500d4139f7963650e6c796d950267ed38909e7d183ad26bba073257529bfe173"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Cryptex/Image.dmg.trustcache",
+      "size": 1851,
+      "sha256": "2719aa3f1c99245432512116fb8a56d55ec224c706e545772d4c17c1233ac475"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Cryptex/Image.dmg.cryptex_info",
+      "size": 428,
+      "sha256": "0180ee20ce5daa7978fe38f24c742361726789ea6af82c3c1d2afc480734a531"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Cryptex/Image.dmg.root_hash",
+      "size": 229,
+      "sha256": "5f3281961396be5fe008e11641ffc25c7db24c11d3789ff0c4ff0fa6d47b94ca"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Personalized/BuildManifest.plist",
+      "size": 800656,
+      "sha256": "3c4eee2be4a0a853044dc32dbbd62699302b1dfd317aaf4f1cf36368b7639bb0"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Personalized/Image.dmg",
+      "size": 17084416,
+      "sha256": "0de55b0ccde9d5790c9c9f4e1a413225443fce7ea75acb503aca11e7d8156646"
+    },
+    {
+      "path": "DDI/Xcode_iOS_DDI_Personalized/Image.dmg.trustcache",
+      "size": 1851,
+      "sha256": "f0fb56da2829f69b8aae113584349635738e68d77c82a726ed72040890f16bf4"
+    },
+    {
+      "path": "shortcuts/Poki-Loopback.shortcut",
+      "size": 23401,
+      "sha256": "b46d787342da9295e10643b560a20e6017bdc85fadc6b5cfcfb581a16e9d181b"
+    },
+    {
+      "path": "shortcuts/Poki-Loopback-unsigned.shortcut",
+      "size": 3458,
+      "sha256": "cb7273ad54f151e2a5c28d66a978b99f49ffecb2dcd979dc1c3c398bf0c37d07"
+    }
+  ]
+}

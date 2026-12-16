@@ -17396,6 +17396,16 @@
         }
       }
     },
+    "Full (model requests and responses)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整（模型请求与响应）"
+          }
+        }
+      }
+    },
     "Full Access lets the panel talk to Poki on this iPhone. It has no network access and never uses the clipboard.": {
       "localizations": {
         "en": {
@@ -22361,6 +22371,16 @@
         }
       }
     },
+    "Live voice connects to this provider’s first address with its key and Realtime API. Turn it on here, then tick its realtime models under Use This Provider For › Voice.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后，实时语音会使用此供应商的第一个地址、对应 Key 与 Realtime API。请在此开启，然后在“此供应商的用途 › 语音”中勾选或添加其实时语音模型。"
+          }
+        }
+      }
+    },
     "Live voice is a spoken conversation with OpenAI’s Realtime model. It listens, taps and types, and answers out loud.": {
       "localizations": {
         "zh-Hans": {
@@ -22886,6 +22906,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "日誌"
+          }
+        }
+      }
+    },
+    "Log Detail": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志详细程度"
+          }
+        }
+      }
+    },
+    "Logging": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志记录"
+          }
+        }
+      }
+    },
+    "Logs are written off the task’s own path, so recording never slows a task down. Changes apply to the next task and to steps recorded after the change.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志在任务主流程之外异步写入，记录不会拖慢任务。更改对下一个任务以及更改之后的步骤生效。"
           }
         }
       }
@@ -23951,6 +24001,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "禮服外套"
+          }
+        }
+      }
+    },
+    "Minimal (start, end, errors)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简要（起止、结果、错误）"
           }
         }
       }
@@ -36213,6 +36273,16 @@
         }
       }
     },
+    "Record Task Logs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记录任务日志"
+          }
+        }
+      }
+    },
     "Recording": {
       "localizations": {
         "zh-Hans": {
@@ -41866,6 +41936,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正式版"
+          }
+        }
+      }
+    },
+    "Standard (tool calls and results)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准（工具调用与结果）"
           }
         }
       }
@@ -52690,6 +52770,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "提示選擇 VPN 時，請選擇本機連線步驟中選定的 App。"
+          }
+        }
+      }
+    },
+    "When on, live voice uses the Realtime API at this provider’s first address with its key. Tick or add its realtime models under Voice.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后，实时语音会使用此供应商第一个地址及其 Key 的 Realtime API。请在“此供应商的用途 › 语音”中勾选或添加其实时语音模型。"
           }
         }
       }

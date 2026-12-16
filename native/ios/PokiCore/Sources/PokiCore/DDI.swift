@@ -7,7 +7,7 @@ import CryptoKit
 #endif
 
 /// The developer disk image the launcher mounts (its `ddi_dir`), downloaded once into the app's
-/// container from the doronz88/DeveloperDiskImage mirror, the files pymobiledevice3 uses. Every
+/// container from our project mirror of the doronz88/DeveloperDiskImage files, the files pymobiledevice3 uses. Every
 /// payload is checked against the SHA-384 digest its BuildManifest.plist declares. Apple's files are
 /// downloaded at run time, never shipped in the app.
 ///
@@ -35,7 +35,13 @@ public enum DeveloperDiskImage {
 
         public var mirror: URL {
             let name = self == .cryptex ? "Xcode_iOS_DDI_Cryptex" : "Xcode_iOS_DDI_Personalized"
-            return URL(string: "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/main/PersonalizedImages/\(name)")!
+            return URL(string: "https://raw.githubusercontent.com/stitchcc626/poki-freefall/main/mirror/DDI/\(name)")!
+        }
+
+        /// The second copy of the same files, tried when the GitHub mirror cannot be reached.
+        public var fallbackMirror: URL {
+            let name = self == .cryptex ? "Xcode_iOS_DDI_Cryptex" : "Xcode_iOS_DDI_Personalized"
+            return URL(string: "https://gitee.com/stitchxin/poki-freefall/raw/main/mirror/DDI/\(name)")!
         }
 
         public var files: [String] {
@@ -122,7 +128,25 @@ public enum DeveloperDiskImage {
     /// sibling directory first and move into place only after every digest matches.
     public static func ensure(in dir: URL, kind: Kind = .current, from base: URL? = nil, transport: HTTPTransport = URLSessionTransport(), progress: @Sendable (String) -> Void = { _ in }) async throws -> String {
         if let build = try? verify(dir, kind: kind) { return build }
-        let base = base ?? kind.mirror
+        if let base {
+            return try await download(kind: kind, from: base, into: dir, transport: transport, progress: progress)
+        }
+        // No source was named: our GitHub copy of the files first, the Gitee copy of the same
+        // files when GitHub cannot be reached. When both fail, the first error is the one thrown.
+        var first: Error?
+        for base in [kind.mirror, kind.fallbackMirror] {
+            do {
+                return try await download(kind: kind, from: base, into: dir, transport: transport, progress: progress)
+            } catch {
+                if first == nil { first = error }
+            }
+        }
+        throw first ?? Problem(description: "no mirror for \(kind.rawValue) answered")
+    }
+
+    /// Downloads `kind`'s files from `base` into a sibling partial directory, verifies them all
+    /// against the manifest, and only then moves that directory into `dir`.
+    private static func download(kind: Kind, from base: URL, into dir: URL, transport: HTTPTransport, progress: @Sendable (String) -> Void) async throws -> String {
         let files = kind.files
         let fm = FileManager.default
         let partial = dir.deletingLastPathComponent().appendingPathComponent(dir.lastPathComponent + ".partial")

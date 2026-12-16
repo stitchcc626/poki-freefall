@@ -23,11 +23,64 @@ import SwiftUI
 final class HistoryReconnect: ObservableObject {
     static let shared = HistoryReconnect()
 
+    /// The shortcut's mirror is checked once when Poki first touches this, and again on every `take()`.
+    private init() {
+        Self.probeShortcutMirror()
+    }
+
     static let port: UInt16 = 47684
-    /// The shared shortcut, Poki Loopback, with its Wi-Fi automation: the verified iCloud link (738cdf29).
-    static let shortcut = URL(string: "https://www.icloud.com/shortcuts/f8ff9cd906194fbf8a58ed51137f6c0a")!
+    /// The shared shortcut, Poki Loopback, with its Wi-Fi automation, mirrored in the project repo:
+    /// GitHub raw first, the Gitee raw copy when GitHub cannot be reached.
+    static let shortcutFiles = [
+        URL(string: "https://raw.githubusercontent.com/stitchcc626/poki-freefall/main/mirror/shortcuts/Poki-Loopback.shortcut")!,
+        URL(string: "https://gitee.com/stitchxin/poki-freefall/raw/main/mirror/shortcuts/Poki-Loopback.shortcut")!,
+    ]
+    /// Where the last probe found the file. The GitHub copy until a probe records another.
+    static let shortcutMirrorKey = "loopback.shortcutMirror"
+    /// Recorded in `opened` once the owner was given the import link. The old iCloud link value
+    /// is not it, so a shortcut opened from iCloud before this does not count as had.
+    static let mirrorMarker = "poki-mirror"
+    /// The shared shortcut as an import link for the file on the default mirror.
+    static let shortcut = importLink(for: shortcutFiles[0])
     /// Runs the shared shortcut by the name it arrives with.
     static let run = URL(string: "shortcuts://run-shortcut?name=Poki%20Loopback")!
+
+    /// The import link for a mirrored shortcut file: iOS fetches the file and shows the import
+    /// sheet for Poki Loopback, without sending the owner to iCloud.
+    nonisolated static func importLink(for file: URL) -> URL {
+        URL(string: "shortcuts://import-shortcut?url=\(encode(file.absoluteString))&name=Poki%20Loopback&silent=1")!
+    }
+
+    nonisolated private static func encode(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    /// The file the owner's import link is built from: the mirror the last probe reached, else GitHub.
+    nonisolated static var selectedShortcutFile: URL {
+        let recorded = UserDefaults.standard.string(forKey: shortcutMirrorKey)
+        return shortcutFiles.first { $0.absoluteString == recorded } ?? shortcutFiles[0]
+    }
+
+    /// Asks each mirror for the file with a short request (HEAD, then GET) and records the first
+    /// that answers 200. Best effort: when none answers, the recorded choice stays as it was.
+    nonisolated static func probeShortcutMirror() {
+        Task.detached(priority: .utility) {
+            for file in shortcutFiles {
+                for method in ["HEAD", "GET"] {
+                    var request = URLRequest(url: file)
+                    request.httpMethod = method
+                    request.timeoutInterval = 4.5
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    guard let (_, response) = try? await URLSession.shared.data(for: request),
+                          let http = response as? HTTPURLResponse, http.statusCode == 200 else { continue }
+                    UserDefaults.standard.set(file.absoluteString, forKey: shortcutMirrorKey)
+                    return
+                }
+            }
+        }
+    }
 
     /// When a shortcut last asked, and whether a read came through.
     @Published private(set) var lastAt: Date? = UserDefaults.standard.object(forKey: "history.reconnect.at") as? Date
@@ -46,13 +99,15 @@ final class HistoryReconnect: ObservableObject {
     }
 
     /// Whether the owner got the shortcut that can be run at any time: Run the Shortcut is offered.
-    var canRun: Bool { opened == Self.shortcut.absoluteString }
+    var canRun: Bool { opened == Self.mirrorMarker }
 
-    /// The owner opens the shared shortcut's link: the link to open, noted as shown and as theirs.
+    /// The owner opens the shared shortcut's link: the import link for the mirror recorded by the
+    /// last probe, noted as shown and as theirs. A probe runs in the background for the next time.
     func take() -> URL {
         asked = true
-        opened = Self.shortcut.absoluteString
-        return Self.shortcut
+        opened = Self.mirrorMarker
+        Self.probeShortcutMirror()
+        return Self.importLink(for: Self.selectedShortcutFile)
     }
 
     /// The shortcut asked Poki to reconnect at least once on this iPhone: it is set up. Screen

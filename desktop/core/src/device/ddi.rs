@@ -8,7 +8,9 @@ use idevice::{IdeviceService, lockdown::LockdownClient, mobile_image_mounter::Im
 use sha2::{Digest, Sha384};
 use std::path::{Path, PathBuf};
 
-const MIRROR_BASE: &str = "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/main/PersonalizedImages";
+const MIRROR_BASE: &str = "https://raw.githubusercontent.com/stitchcc626/poki-freefall/main/mirror/DDI";
+/// The Gitee copy of the same files, tried when the GitHub mirror cannot be reached.
+const FALLBACK_MIRROR_BASE: &str = "https://gitee.com/stitchxin/poki-freefall/raw/main/mirror/DDI";
 
 /// Which image a phone takes. iOS 26.4 and later install a Cryptex1 cryptex; earlier iOS mounts the
 /// personalized image through the image mounter. Poki on the phone picks by the same rule.
@@ -28,7 +30,16 @@ impl Kind {
     }
 
     pub fn mirror(self) -> String {
-        format!("{MIRROR_BASE}/{}", if self == Kind::Cryptex { "Xcode_iOS_DDI_Cryptex" } else { "Xcode_iOS_DDI_Personalized" })
+        format!("{MIRROR_BASE}/{}", self.folder())
+    }
+
+    /// The second copy of the same files, tried when the GitHub mirror cannot be reached.
+    pub fn fallback_mirror(self) -> String {
+        format!("{FALLBACK_MIRROR_BASE}/{}", self.folder())
+    }
+
+    fn folder(self) -> &'static str {
+        if self == Kind::Cryptex { "Xcode_iOS_DDI_Cryptex" } else { "Xcode_iOS_DDI_Personalized" }
     }
 
     pub fn files(self) -> &'static [&'static str] {
@@ -108,31 +119,46 @@ pub fn verify(dir: &Path, kind: Kind) -> Result<String> {
 /// Makes sure the image is on this computer, downloading it when it is not. Returns its build.
 pub async fn ensure(reporter: &Reporter, kind: Kind) -> Result<(PathBuf, String)> {
     let dir = dir(kind)?;
-    let (files, mirror) = (kind.files(), kind.mirror());
+    let files = kind.files();
     if let Ok(build) = verify(&dir, kind) {
         return Ok((dir, build));
     }
     reporter.step("ddi", "Downloading the developer disk image");
     let partial = dir.with_extension("partial");
-    let _ = std::fs::remove_dir_all(&partial);
-    std::fs::create_dir_all(&partial)?;
     let client = reqwest::Client::builder().user_agent(concat!("PokiSetup/", env!("CARGO_PKG_VERSION"))).build()?;
-    for (i, name) in files.iter().enumerate() {
-        reporter.part("ddi", i as f64 / files.len() as f64, Some(format!("Downloading {name}")));
-        let res = client.get(format!("{mirror}/{name}")).send().await?;
-        if !res.status().is_success() {
-            let _ = std::fs::remove_dir_all(&partial);
-            return Err(Error::msg(format!("downloading {name} failed with HTTP {}", res.status())));
-        }
-        std::fs::write(partial.join(name), res.bytes().await?)?;
-    }
-    let build = verify(&partial, kind).inspect_err(|_| {
+    // Our GitHub copy first, our Gitee copy next; the first error survives when both fail.
+    let mut first_error: Option<Error> = None;
+    for mirror in [kind.mirror(), kind.fallback_mirror()] {
         let _ = std::fs::remove_dir_all(&partial);
-    })?;
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::rename(&partial, &dir)?;
-    reporter.done("ddi", Some(format!("Image build {build}.")));
-    Ok((dir, build))
+        std::fs::create_dir_all(&partial)?;
+        let mut failed: Option<Error> = None;
+        for (i, name) in files.iter().enumerate() {
+            reporter.part("ddi", i as f64 / files.len() as f64, Some(format!("Downloading {name}")));
+            match client.get(format!("{mirror}/{name}")).send().await {
+                Ok(res) if res.status().is_success() => match res.bytes().await {
+                    Ok(bytes) => { std::fs::write(partial.join(name), bytes)?; }
+                    Err(error) => { failed = Some(Error::Http(error)); break; }
+                },
+                Ok(res) => { failed = Some(Error::msg(format!("downloading {name} failed with HTTP {}", res.status()))); break; }
+                Err(error) => { failed = Some(Error::Http(error)); break; }
+            }
+        }
+        if let Some(error) = failed {
+            first_error = first_error.or(Some(error));
+            continue;
+        }
+        match verify(&partial, kind) {
+            Ok(build) => {
+                let _ = std::fs::remove_dir_all(&dir);
+                std::fs::rename(&partial, &dir)?;
+                reporter.done("ddi", Some(format!("Image build {build}.")));
+                return Ok((dir, build));
+            }
+            Err(error) => { first_error = first_error.or(Some(error)); }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&partial);
+    Err(first_error.unwrap_or_else(|| Error::msg("No developer disk image mirror answered")))
 }
 
 /// Present only while a developer disk image is mounted, whichever way it went on (the same markers
