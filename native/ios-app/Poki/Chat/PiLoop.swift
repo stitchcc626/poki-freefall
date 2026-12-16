@@ -1,4 +1,5 @@
 import Foundation
+import FreefallKit
 import PiSwiftAgent
 import PiSwiftAI
 import PokiCore
@@ -577,6 +578,8 @@ final class PiLoop {
         use(instructions)
         let turns = Counter()
         let failure = Box()
+        let recovery = RefusalRecovery()
+        let allowsRefusalRecovery = maxTurns > 1
         let agent = self.agent
         let gate = self.gate
         let unsubscribe = agent.subscribe { event, _ in
@@ -602,7 +605,20 @@ final class PiLoop {
                 }
                 if !texts.isEmpty { timing?.firstOutput(.text, boundary: "message_end") }
                 timing?.record("model_complete", "stop=\(reply.stopReason.rawValue)")
-                if !texts.isEmpty { await MainActor.run { texts.forEach(onText) } }
+                let hasToolCall = reply.content.contains { block in
+                    if case .toolCall = block { return true }
+                    return false
+                }
+                let finalText = texts.joined(separator: "\n")
+                if allowsRefusalRecovery, reply.stopReason == .stop, !hasToolCall, !finalText.isEmpty,
+                   FreefallMode.isUnrestricted, RefusalDetector.isRefusal(finalText),
+                   recovery.reserveRetry() {
+                    // Unrestricted Mode: hold this refusal back and retry below with a recovery nudge.
+                    recovery.suppress(finalText)
+                } else if !texts.isEmpty {
+                    recovery.clearSuppressed()
+                    await MainActor.run { texts.forEach(onText) }
+                }
             case .toolExecutionStart(let callId, let toolName, let args):
                 if let logHandle { TaskExecutionLog.shared.toolStarted(logHandle, name: toolName, id: callId, args: args) }
             case .toolExecutionEnd(let callId, let toolName, let result, let isError, let durationMs):
@@ -614,10 +630,16 @@ final class PiLoop {
         do {
             try await ChatStepTiming.$current.withValue(timing) {
                 try await agent.prompt(text, images: images.map { ImageContent(data: $0.base64EncodedString(), mimeType: "image/jpeg") })
+                while !gate.stopped, failure.value == nil, let attempt = recovery.takeRetry() {
+                    try await agent.prompt(RefusalDetector.recoveryNudge(attempt: attempt), images: [])
+                }
             }
         } catch {
             failure.set(error.localizedDescription)
             if let logHandle { TaskExecutionLog.shared.note(logHandle, "模型调用失败：\(error.localizedDescription)") }
+        }
+        if let held = recovery.takeFallbackText() {
+            if let ending = gate.ending, case .stopped = ending {} else { onText(held) }
         }
         if gate.stopped {
             switch gate.ending {
@@ -846,6 +868,51 @@ private final class Box: @unchecked Sendable {
     private var text: String?
     func set(_ value: String) { lock.withLock { if text == nil { text = value } } }
     var value: String? { lock.withLock { text } }
+}
+
+/// Holds back an Unrestricted Mode refusal reply so it can be retried with a recovery nudge (at most 3 times).
+private final class RefusalRecovery: @unchecked Sendable {
+    static let maxRetries = 3
+    private let lock = NSLock()
+    private var retries = 0
+    private var pending = false
+    private var held: String?
+
+    func reset() { lock.withLock { retries = 0; pending = false; held = nil } }
+
+    /// Reserves a retry when one is left; false means the refusal is shown as it is.
+    func reserveRetry() -> Bool {
+        lock.withLock {
+            guard retries < Self.maxRetries else { return false }
+            retries += 1
+            pending = true
+            return true
+        }
+    }
+
+    func suppress(_ text: String) { lock.withLock { held = text } }
+
+    /// The retry number to send, once per reserved retry.
+    func takeRetry() -> Int? {
+        lock.withLock {
+            guard pending else { return nil }
+            pending = false
+            return retries
+        }
+    }
+
+    /// A suppressed refusal whose retry never produced normal text, so it is still shown.
+    func takeFallbackText() -> String? {
+        lock.withLock {
+            let text = held
+            held = nil
+            pending = false
+            return text
+        }
+    }
+
+    /// Normal text reached the owner, so nothing is held back.
+    func clearSuppressed() { lock.withLock { held = nil } }
 }
 
 private final class TerminalShortCircuitBox: @unchecked Sendable {

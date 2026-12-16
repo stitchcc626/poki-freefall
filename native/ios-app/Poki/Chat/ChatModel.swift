@@ -1889,6 +1889,16 @@ final class ChatModel {
                 recordSplitViewRead(read)
             }
             return response
+        case "shell":
+            guard let command = args["command"] as? String,
+                  !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return PokiCore.ToolAnswer(text: "shell needs a nonempty command.", jpeg: nil, isError: true)
+            }
+            // timeout_ms is in milliseconds; the sandbox takes seconds, clamped to 1...1800, default 300.
+            let requested = (args["timeout_ms"] as? NSNumber)?.doubleValue ?? 300
+            let timeout = min(max(requested / 1000, 1), 1800)
+            let result = await LinuxSandbox.shared.run(session: session, command: command, timeout: timeout)
+            return PokiCore.ToolAnswer(text: result.output, jpeg: nil, isError: result.exitCode != 0 || result.timedOut)
         case "screen_history":
             return PokiCore.ToolAnswer(text: "This tool is not available. Ask through personal_context when the owner lets you.", jpeg: nil, isError: true)
         default:

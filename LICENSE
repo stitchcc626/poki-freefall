@@ -33,3 +33,13 @@ LICENSE-FREEFALL-MIT.txt and native/ios/FreefallKit/LICENSE.
 Per the repository owner's instruction for this build, the combined package is
 labelled MIT. Portions originating from poki remain subject to AGPL-3.0-only
 unless and until the upstream copyright holder consents otherwise.
+
+---
+iSH-ARM64 notice (Linux sandbox, added 2026-12-17):
+
+This repository includes iSH-ARM64 (OpenMinis/ish-arm64, a fork of ish-app/ish),
+licensed under GNU GPLv3 with the additional terms in native/ish/LICENSE.iSH-IOS.
+The iSH static libraries (native/ish/libs/*.a) and headers (native/ish/include)
+are part of the app. Any binary distribution that includes iSH is made under the
+GNU GPLv3 (or a GPLv3-compatible license) and the corresponding source is
+provided with it. The upstream AGPL-3.0-only notice for poki above remains.

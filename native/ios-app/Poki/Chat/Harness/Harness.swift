@@ -298,6 +298,7 @@ enum Harness {
         let namedBundleIDs = AppIconStore.bundleIDs(namedIn: task)
         let brief = SkillStore.shared.taskBrief(for: task, apps: namedBundleIDs)
         var parts = [FreefallMode.guarded(systemPrompt(for: task, includeAutomaticUnlock: includeAutomaticUnlock)), screenScrollInstruction, PhoneOperatingGuide.chat]
+        parts.append(linuxShellInstructions)
         if countedScroll { parts.append(countedScrollSection(includeReply: countedScrollReply)) }
         // Screen History reaches the chat through personal_context only (SensesContext).
         parts.append(chatToolInstructions(includeScreenHistory: false))
@@ -402,7 +403,7 @@ enum Harness {
             let webTools = includeMemoryAttribution ? WebTools.specs.map(withActionMemoryIDs) : WebTools.specs
             let extra = resultCardMode == .none ? [findApp] : [findApp, getScreenshot]
             // Screen History reaches Poki's chat through personal_context only (SensesContext).
-            return catalogTools(includeScreenHistory: false, includeMemoryAttribution: includeMemoryAttribution) + extra + webTools + senses + [hideLiveActivity] + taskTools
+            return catalogTools(includeScreenHistory: false, includeMemoryAttribution: includeMemoryAttribution) + extra + webTools + [shell] + senses + [hideLiveActivity] + taskTools
         }
         return [
             ToolSpec(name: "look", description: "Read the app, numbered UI elements and screenshot of the left or right pane. Select a pane explicitly when you first read and whenever moving between apps. Points use the selected screenshot’s own coordinates.",
@@ -477,6 +478,13 @@ enum Harness {
         name: "get_screenshot",
         description: "Retrieve an earlier screenshot from this task by its screenshot_id. Use it to compare with the current screen or find a result card image box. Use a current read for taps.",
         schema: object(["screenshot_id": string], ["screenshot_id"]))
+    /// The Linux sandbox shell, declared only outside Split View (LinuxSandbox decides the guest).
+    private static let shell = ToolSpec(
+        name: "shell",
+        description: "Run a shell command in the on-device Linux sandbox for this conversation. The command runs in the session's Linux workspace (starting at /var/poki/workspace) and returns stdout and stderr, with a non-zero exit code marked as an error. command: the shell command line. timeout_ms: optional timeout in milliseconds (default 300000, clamped to 1000...1800000).",
+        schema: object(["command": ["type": "string"], "timeout_ms": ["type": "integer"]], ["command"]))
+    /// Explains the Linux sandbox shell tool in the non-Split-View task prompt.
+    static let linuxShellInstructions = "A local Linux sandbox is available through the shell tool (command, optional timeout_ms in milliseconds, default 300000 and at most 1800000). The sandbox keeps its files across this conversation under the session workspace, and each command starts in /var/poki/workspace. Use shell for shell scripting, file and text processing, and Linux tools that are easier there than on the phone; put several steps in one command when practical, and read the output before relying on it. A non-zero exit code or a timeout is reported as an error together with the output."
     private static func taskTools(includeCountedScroll: Bool,
                                   includeCountedScrollReply: Bool,
                                   includeAskUser: Bool,
