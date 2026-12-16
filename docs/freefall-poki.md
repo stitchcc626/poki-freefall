@@ -222,3 +222,20 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
   - 原有 Apple 账户更新路径（Sign In / Download and Install Update / Install Update）与更新检查逻辑不变；未登录时的 blocker/footer 文案补充全能签途径。
 - 版本：`CURRENT_PROJECT_VERSION = 5`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-5.ipa`。
 - 验证：build 5 IPA 校验与发布记录见 `docs/github-updates.md`。
+
+## 13. DeskDive 式链路提速、完全汉化与 jev 适配（build 6）
+
+- 性能（参考 DeskDive 的帧变化检测、图像/上下文缓存与快慢分离思路）：
+  - `PiLoop.RequestOptions.standard.maxToolResultImages = 2`：普通聊天每次请求默认只附带最近 2 张工具结果截图（语音保持 1 张）；旧截图仍保留文字与 screenshot_id，可用 `get_screenshot` 取回。
+  - `PiLoop` 新增 `FrameEcho`（每次 `run` 重置）：相邻工具结果截图字节完全相同时不再重复附带图片，并在文本中追加中文说明「画面与上一张截图完全相同（未变化），本次不重复附带图片。」。
+  - `Computer` 新增相同 PNG 的 JPEG/缩略图编码缓存（`lastEncodedPNG/Width/JPEG/Thumb`）：读屏画面未变化时复用上次编码结果，跳过重复解码、缩放与 JPEG 编码。
+- 完全汉化（简体中文，专有名词保留原名）：
+  - `Shared/Localizable.xcstrings` 补齐 66 条缺失的 zh-Hans 译文（`ThirdPartyModelSettingsView`、`FreefallPromptEditor`、`ComposerTaskSettings`、`SensesViews`、`SigningViews`/`SelfSigner`、`ModelSettingsView`、`ThirdPartyModels`、`ChatGPTLogin`、`CodexVoice`、`SessionsView`、`Debug` 等），并清理半汉化词组（Set up/Renew、Connect、Settings › Billing、VPN App、Loopback Address、tun inbound 等）。
+  - `FreefallPromptEditor` 的导航标题与状态提示不再用英文 verbatim 文案，改走本地化。
+  - 本地化审计脚本 `scripts/l10n-audit.py`：从 Swift 本地化字面量提取（含插值归一）并与全部 xcstrings 键比对，当前仅剩专名 `Gemini` 与换行/嵌套引号造成的误报。
+- jev 决策模型适配：
+  - `ModelCatalog.customRequest` 对 `opencode.ai` 的模型列表请求附加 `x-opencode-session` 与 `User-Agent: PokiFreeFall/2.0`。
+  - `SystemOneDecider` 支持自定义请求头 `headers` 与 `patience` 超时；`ThirdPartyModels.decider` 对 `opencode.ai` 的 System One / OpenAI Decisions 请求传入同样的头，并按配置 `timeoutMs` 设置 patience（至少 2.5 s）。
+  - 新增 `DeciderTests.testJevHeadersAndPatienceReachTheRequest` 并验证（28 tests, 0 failures）。
+- 版本：`CURRENT_PROJECT_VERSION = 6`（`MARKETING_VERSION = 2.0`），产物 `output/Poki-external-2.0-6.ipa`；发布与校验记录见 `docs/github-updates.md`。
+

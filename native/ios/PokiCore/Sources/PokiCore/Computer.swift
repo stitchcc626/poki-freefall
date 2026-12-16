@@ -189,6 +189,13 @@ final class Computer: @unchecked Sendable {
     private var paneOffset: (x: Double, y: Double)?
     var size: ScreenSize?
     var lastPNG: Data?
+    /// Last JPEG pair encoded for the read pipeline, keyed by the PNG bytes and width. An
+    /// unchanged screen reuses it instead of decoding, scaling and encoding the same picture again
+    /// (a DeskDive-style frame cache). Cleared content-wise: any new picture misses it.
+    var lastEncodedPNG: Data?
+    var lastEncodedWidth: Int = 0
+    var lastEncodedJPEG: Data?
+    var lastEncodedThumb: Data?
     /// The latest failed step's error, worded for the app log: what the field held is named by case
     /// only (see recoverType). Core takes it after each call.
     let failureLog = LockedBox<String?>(nil)
@@ -619,9 +626,19 @@ final class Computer: @unchecked Sendable {
                     encodedThumb = try? host.jpeg(fromPNG: png, width: 96, quality: 0.5)
                 } else {
                     do {
-                        let pair = try host.jpegPair(fromPNG: png, width: width, quality: 0.6, thumbnailWidth: 96, thumbnailQuality: 0.5)
-                        jpeg = pair.jpeg
-                        encodedThumb = pair.thumbnail
+                        if lastEncodedPNG == png, lastEncodedWidth == width,
+                           let cachedJPEG = lastEncodedJPEG, let cachedThumb = lastEncodedThumb {
+                            jpeg = cachedJPEG
+                            encodedThumb = cachedThumb
+                        } else {
+                            let pair = try host.jpegPair(fromPNG: png, width: width, quality: 0.6, thumbnailWidth: 96, thumbnailQuality: 0.5)
+                            lastEncodedPNG = png
+                            lastEncodedWidth = width
+                            lastEncodedJPEG = pair.jpeg
+                            lastEncodedThumb = pair.thumbnail
+                            jpeg = pair.jpeg
+                            encodedThumb = pair.thumbnail
+                        }
                     } catch {
                         notes.append("screenshot not encoded: \(error)")
                     }

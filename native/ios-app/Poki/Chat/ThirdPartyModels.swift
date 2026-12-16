@@ -151,8 +151,12 @@ enum ThirdPartyModels {
             await SharedChatConfig.credential(for: connection, storage: storage)
         }
         let wireFormat: SystemOneDecider.Format = format == .systemOne ? .systemOne : .openai
+        let host = URL(string: connection.baseURL)?.host?.lowercased()
+        let headers: [String: String] = host == "opencode.ai"
+            ? ["x-opencode-session": UUID().uuidString, "User-Agent": "PokiFreeFall/2.0"] : [:]
         return SystemOneDecider(url: url, model: config.trimmedModel, token: "", format: wireFormat,
-                                tokenSource: tokenSource)
+                                tokenSource: tokenSource, headers: headers,
+                                patience: max(2.5, Double(config.timeoutMs) / 1000.0))
     }
 
     /// Builds the pi model for an auxiliary model ID on the shared chat connection's primary endpoint.

@@ -587,6 +587,25 @@ final class DeciderTests: XCTestCase {
         XCTAssertEqual(answers["ok"]?.confidence, 0.98)
     }
 
+    func testJevHeadersAndPatienceReachTheRequest() async throws {
+        let sent = LockedBox<URLRequest?>(nil)
+        let decider = SystemOneDecider(url: URL(string: "https://opencode.ai/inference/go/systemone/v1/systemone")!,
+                                       model: "jev-1.14", token: "t",
+                                       headers: ["x-opencode-session": "session-1", "User-Agent": "PokiFreeFall/2.0"],
+                                       patience: 10,
+                                       send: { request in
+            sent.value = request
+            return (200, Data(#"{"answers":{"ok":{"type":"noul","noul":0.9}}}"#.utf8))
+        })
+        let answers = try await decider.decide(state: "s", questions: [DecisionQuestion(id: "ok", instructions: "", kind: .yesNo)], timeout: 2)
+        let request = try XCTUnwrap(sent.value)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-opencode-session"), "session-1")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "PokiFreeFall/2.0")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer t")
+        XCTAssertEqual(decider.patience, 10)
+        XCTAssertEqual(answers["ok"]?.confidence ?? 0, 0.9, accuracy: 0.0001)
+    }
     /// OpenAI's Decisions API, as its guide gives it: questions in an array with choices of value and
     /// description, answers in an array named after their questions.
     func testOpenAIDecisionsHasItsOwnRequestAndAnswerShape() async throws {

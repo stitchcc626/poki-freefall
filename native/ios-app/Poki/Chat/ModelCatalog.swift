@@ -512,6 +512,12 @@ enum ModelCatalog {
         request.timeoutInterval = 15
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        // OpenCode routes its requests by session and asks for the client's own name (the same
+        // headers the chat and decision calls carry). A model list without them can be refused.
+        if host.lowercased() == "opencode.ai" {
+            request.setValue(UUID().uuidString, forHTTPHeaderField: "x-opencode-session")
+            request.setValue("PokiFreeFall/2.0", forHTTPHeaderField: "User-Agent")
+        }
         return request
     }
 

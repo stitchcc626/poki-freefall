@@ -234,17 +234,27 @@ public struct SystemOneDecider: Decider {
     public let url: URL
     public let model: String
     public let format: Format
+    /// Extra request headers the endpoint needs (for example OpenCode's session header and client
+    /// name for a Jev model); never printed or saved.
+    public let headers: [String: String]
+    /// How long this model may take over one decision where the policy has no other word: a
+    /// remote Jev endpoint can take longer than the local policy's 2.5 s.
+    public let patience: Double?
     let token: String
     let tokenSource: TokenSource?
     let send: Send
     public var name: String { model }
 
-    public init(url: URL, model: String, token: String, format: Format = .systemOne, tokenSource: TokenSource? = nil, send: @escaping Send = SystemOneDecider.urlSession) {
+    public init(url: URL, model: String, token: String, format: Format = .systemOne, tokenSource: TokenSource? = nil,
+                headers: [String: String] = [:], patience: Double? = nil,
+                send: @escaping Send = SystemOneDecider.urlSession) {
         self.url = url
         self.model = model
         self.token = token
         self.format = format
         self.tokenSource = tokenSource
+        self.headers = headers
+        self.patience = patience
         self.send = send
     }
 
@@ -365,6 +375,7 @@ public struct SystemOneDecider: Decider {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: max(0.3, timeout))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         var token = token
         if let tokenSource {
             guard let fresh = await tokenSource(), !fresh.isEmpty else { throw DeciderError("the sign-in gave no token; sign in again") }

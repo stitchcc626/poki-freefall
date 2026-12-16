@@ -2734,6 +2734,16 @@
         }
       }
     },
+    "%lld times": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 次"
+          }
+        }
+      }
+    },
     "%lld took too long.": {
       "localizations": {
         "zh-Hans": {
@@ -3364,12 +3374,22 @@
         }
       }
     },
+    "1. Turn Wi-Fi off and tap Start. New connections should be refused. 2. Turn Airplane Mode on with Wi-Fi still off, or turn Cellular Data off, and wait until the held tunnel reads. 3. Turn it back. If the held tunnel keeps reading while new connections are refused, the trick works. The log is saved as cellular-trick.json and in the app log.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 关闭 Wi-Fi 并点击“开始”，此时新连接应被拒绝。2. 保持 Wi-Fi 关闭并开启飞行模式，或关闭蜂窝数据，等待已保持的隧道继续读取。3. 再恢复原状。若新连接被拒绝期间已保持的隧道仍能读取，则说明技巧生效。日志保存为 cellular-trick.json 并写入应用日志。"
+          }
+        }
+      }
+    },
     "10.7.0.1 takes the connection, but the pairing service behind it did not answer (%@). Reconnect your proxy app or LocalDevVPN and check Wi-Fi, then tap Check Again. The pairing itself is kept.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请重连代理 App 或 LocalDevVPN 并检查 Wi-Fi，再轻点“再次检查”。10.7.0.1 已连通，但配对服务无应答（%@）。原配对已保留。"
+            "value": "请重连代理应用 或 LocalDevVPN 并检查 Wi-Fi，再轻点“再次检查”。10.7.0.1 已连通，但配对服务无应答（%@）。原配对已保留。"
           }
         },
         "zh-Hant": {
@@ -3391,7 +3411,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请重连代理 App 或 LocalDevVPN 并检查 Wi-Fi，再轻点“再次检查”。10.7.0.1 已连通，但配对服务无应答（%lld）。原配对已保留。"
+            "value": "请重连代理应用 或 LocalDevVPN 并检查 Wi-Fi，再轻点“再次检查”。10.7.0.1 已连通，但配对服务无应答（%lld）。原配对已保留。"
           }
         },
         "zh-Hant": {
@@ -3414,7 +3434,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请重新连接 LocalDevVPN 或代理 App，再到“配置 › 配对”重新配对。10.7.0.1 已连通，但远程配对服务未响应。"
+            "value": "请重新连接 LocalDevVPN 或代理应用，再到“配置 › 配对”重新配对。10.7.0.1 已连通，但远程配对服务未响应。"
           }
         },
         "zh-Hant": {
@@ -3939,7 +3959,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有代理 App 替这台 iPhone 应答"
+            "value": "有代理应用 替这台 iPhone 应答"
           }
         },
         "zh-Hant": {
@@ -4713,7 +4733,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先在上一页用“获取快捷指令”添加 PokiFreeFall Loopback，并在询问时选择你的 VPN App。"
+            "value": "先在上一页用“获取快捷指令”添加 PokiFreeFall Loopback，并在询问时选择你的 VPN 应用。"
           }
         },
         "zh-Hant": {
@@ -6192,7 +6212,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许 PokiFreeFall 通过免费的 LocalDevVPN 或代理 App 连接此 iPhone 的开发者服务。"
+            "value": "允许 PokiFreeFall 通过免费的 LocalDevVPN 或代理应用 连接此 iPhone 的开发者服务。"
           }
         },
         "zh-Hant": {
@@ -6214,7 +6234,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许 PokiFreeFall 通过 内置本地连接或代理 App 连接此 iPhone 的开发者服务。"
+            "value": "允许 PokiFreeFall 通过 内置本地连接或代理应用 连接此 iPhone 的开发者服务。"
           }
         },
         "zh-Hant": {
@@ -7342,6 +7362,26 @@
         }
       }
     },
+    "Apply synthetic background deletion": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用模拟后台删除"
+          }
+        }
+      }
+    },
+    "Apply synthetic background write": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用模拟后台写入"
+          }
+        }
+      }
+    },
     "Approval": {
       "localizations": {
         "zh-Hans": {
@@ -7402,6 +7442,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要操作確認"
+          }
+        }
+      }
+    },
+    "Approval interception (审批拦截)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审批拦截"
+          }
+        }
+      }
+    },
+    "Approval interception is off by default: payments, deletions and Wallet run without asking. Unrestricted Mode removes this app's own refusal and moral instructions from model requests.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审批拦截默认关闭：支付、删除和钱包操作会直接执行，不再询问。破甲模式会从模型请求中移除本应用自带的拒答与道德指令。"
+          }
+        }
+      }
+    },
+    "Approval interception is off by default: payments, deletions and Wallet run without asking; turn it on to restore per-step confirmation. Unrestricted Mode removes the app's own refusal and moral instructions from model requests.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审批拦截默认关闭：支付、删除和钱包操作会直接执行，不再询问；开启后可恢复逐项确认。破甲模式会从模型请求中移除本应用自带的拒答与道德指令。"
           }
         }
       }
@@ -8757,6 +8827,16 @@
         }
       }
     },
+    "Base URL, API key and API style come from the currently selected chat model. Switch chat models and these settings follow automatically; the API key stays in this iPhone’s Keychain and is never shown here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base URL、API 密钥和 API 风格均来自当前所选的聊天模型。切换聊天模型后，这些设置会自动跟随；API 密钥保存在本机钥匙串中，此处不会显示。"
+          }
+        }
+      }
+    },
     "Baseball": {
       "extractionState": "manual",
       "localizations": {
@@ -9479,6 +9559,16 @@
         }
       }
     },
+    "Cellular Connection Test": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蜂窝网络连接测试"
+          }
+        }
+      }
+    },
     "Cellular Startup": {
       "localizations": {
         "zh-Hans": {
@@ -9806,6 +9896,26 @@
         }
       }
     },
+    "Chat Completions (prompt JSON)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天补全（提示词 JSON）"
+          }
+        }
+      }
+    },
+    "Chat Completions sends the decision prompt as text and expects a JSON answer. Use this for chat models such as gpt-6-luna.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“聊天补全”会把决策提示作为文本发送，并要求返回 JSON 答案；适用于 gpt-6-luna 等聊天模型。"
+          }
+        }
+      }
+    },
     "Chat Model": {
       "localizations": {
         "zh-Hans": {
@@ -10016,6 +10126,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "ChatGPT 未能完成這項手機操作，請再試一次。"
+          }
+        }
+      }
+    },
+    "ChatGPT voice could not start. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 语音无法启动，请重试。"
+          }
+        }
+      }
+    },
+    "ChatGPT voice took too long to connect. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 语音连接超时，请重试。"
           }
         }
       }
@@ -10694,6 +10824,16 @@
         }
       }
     },
+    "Choose a chat model and add its API key first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先选择聊天模型并填写其 API 密钥。"
+          }
+        }
+      }
+    },
     "Choose a model and how Poki asks before acting": {
       "localizations": {
         "en": {
@@ -10878,6 +11018,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude、Codex 等 MCP 客戶端替你輕點和輸入。每一步都清晰可見，敏感操作須經你批准。"
+          }
+        }
+      }
+    },
+    "Cleanup finished": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理完成"
           }
         }
       }
@@ -11187,6 +11337,16 @@
         }
       }
     },
+    "Close and reopen (5 rounds)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后重新打开（5 轮）"
+          }
+        }
+      }
+    },
     "Clothes": {
       "extractionState": "manual",
       "localizations": {
@@ -11397,6 +11557,16 @@
         }
       }
     },
+    "Configure Third-Party API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置第三方 API"
+          }
+        }
+      }
+    },
     "Confirm pickup at 9:55": {
       "localizations": {
         "zh-Hans": {
@@ -11500,7 +11670,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将此 iPhone 连上 Mac，打开 PokiFreeFall Setup，选择 Set up PokiFreeFall 或 Renew。"
+            "value": "将此 iPhone 连上 Mac，打开 PokiFreeFall Setup，选择“设置 PokiFreeFall”或“续期”。"
           }
         },
         "en": {
@@ -11807,6 +11977,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "連線管理"
+          }
+        }
+      }
+    },
+    "Connection check failed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接检查失败。"
+          }
+        }
+      }
+    },
+    "Connection check failed. Check the chat model's URL, API key, model ID and network.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接检查失败。请检查聊天模型的 URL、API 密钥、模型 ID 和网络。"
+          }
+        }
+      }
+    },
+    "Connection check passed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接检查通过。"
           }
         }
       }
@@ -12904,7 +13104,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 console.anthropic.com 创建密钥，然后粘贴到此处。如果使用 Claude Max 或 Team 套餐，请先在 claude.ai › Settings › Billing 中领取套餐每月的 API 额度，密钥才会使用这些额度。"
+            "value": "在 console.anthropic.com 创建密钥，然后粘贴到此处。如果使用 Claude Max 或 Team 套餐，请先在 claude.ai › 设置 › 账单 中领取套餐每月的 API 额度，密钥才会使用这些额度。"
           }
         },
         "zh-Hant": {
@@ -13198,6 +13398,16 @@
         }
       }
     },
+    "Decision API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决策 API"
+          }
+        }
+      }
+    },
     "Decision Model": {
       "localizations": {
         "zh-Hans": {
@@ -13210,6 +13420,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "決策模型"
+          }
+        }
+      }
+    },
+    "Decision Model Third-Party API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决策模型第三方 API"
           }
         }
       }
@@ -13264,6 +13484,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "預設"
+          }
+        }
+      }
+    },
+    "Default prompt restored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复默认提示词。"
           }
         }
       }
@@ -13770,6 +14000,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「開發者」›「啟用 UI 自動化」。"
+          }
+        }
+      }
+    },
+    "Device Code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备代码"
           }
         }
       }
@@ -14492,6 +14732,16 @@
         }
       }
     },
+    "Downloading the update for 全能签": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载供全能签使用的更新"
+          }
+        }
+      }
+    },
     "Dream": {
       "comment": "The name of Poki's overnight pass over memories. A name: never translated.",
       "extractionState": "manual",
@@ -14768,6 +15018,16 @@
         }
       }
     },
+    "Edit Unrestricted Prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑破甲提示词"
+          }
+        }
+      }
+    },
     "Edited": {
       "extractionState": "manual",
       "localizations": {
@@ -14975,6 +15235,26 @@
         }
       }
     },
+    "Enter Model ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写模型 ID"
+          }
+        }
+      }
+    },
+    "Enter Model ID Manually…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动填写模型 ID…"
+          }
+        }
+      }
+    },
     "Enter Verification Code…": {
       "localizations": {
         "zh-Hans": {
@@ -15003,6 +15283,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "接下來請輸入鎖屏密碼"
+          }
+        }
+      }
+    },
+    "Enter a model ID first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先填写模型 ID。"
+          }
+        }
+      }
+    },
+    "Enter a model ID.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写模型 ID。"
           }
         }
       }
@@ -15128,7 +15428,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按服务的命名输入模型 ID。"
+            "value": "请按服务商的写法填写模型 ID。"
           }
         },
         "zh-Hant": {
@@ -16964,6 +17264,26 @@
         }
       }
     },
+    "Freefall Unrestricted Mode (破甲)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "破甲模式"
+          }
+        }
+      }
+    },
+    "Freefall × PokiFreeFall": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freefall × PokiFreeFall"
+          }
+        }
+      }
+    },
     "Frequent Apps": {
       "localizations": {
         "en": {
@@ -18279,7 +18599,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "PokiFreeFall 如何通过代理 App 的本地连接连接此 iPhone，以及本地连接关闭时的处理方式。"
+            "value": "PokiFreeFall 如何通过代理应用 的本地连接连接此 iPhone，以及本地连接关闭时的处理方式。"
           }
         },
         "zh-Hant": {
@@ -18985,7 +19305,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 sing-box 中，将此行粘贴到配置的 tun inbound 中并重新载入。"
+            "value": "在 sing-box 中，将此行粘贴到配置的 tun 入站 中并重新载入。"
           }
         },
         "zh-Hant": {
@@ -19068,7 +19388,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接 LocalDevVPN，或在代理 App 中开启。"
+            "value": "连接 LocalDevVPN，或在代理应用 中开启。"
           }
         },
         "en": {
@@ -19090,7 +19410,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接 LocalDevVPN 或在代理 App 中开启，然后返回 PokiFreeFall。"
+            "value": "连接 LocalDevVPN 或在代理应用 中开启，然后返回 PokiFreeFall。"
           }
         },
         "en": {
@@ -19112,7 +19432,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查代理 App，或在“配置”中重新配对。"
+            "value": "检查代理应用，或在“配置”中重新配对。"
           }
         },
         "en": {
@@ -25146,7 +25466,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无需额外 App。PokiFreeFall 只连接此 iPhone。你平常的流量和 DNS 仍走原来的路线。iOS 会将它显示为 VPN，因此可能会断开其他 VPN App。"
+            "value": "无需额外 App。PokiFreeFall 只连接此 iPhone。你平常的流量和 DNS 仍走原来的路线。iOS 会将它显示为 VPN，因此可能会断开其他 VPN 应用。"
           }
         },
         "zh-Hant": {
@@ -25207,7 +25527,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请确认代理 App 已开启且已启用本地连接模块。当前无 10.7.0.x 接口地址。"
+            "value": "请确认代理应用 已开启且已启用本地连接模块。当前无 10.7.0.x 接口地址。"
           }
         },
         "zh-Hant": {
@@ -25358,7 +25678,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有代理 App？请安装专为此设计的免费本地连接 App LocalDevVPN。"
+            "value": "没有代理应用？请安装专为此设计的免费本地连接 App LocalDevVPN。"
           }
         },
         "zh-Hant": {
@@ -26293,7 +26613,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请开启代理 App（含 PokiFreeFall 模块）或 LocalDevVPN。10.7.0.1 无应答。"
+            "value": "请开启代理应用（含 PokiFreeFall 模块）或 LocalDevVPN。10.7.0.1 无应答。"
           }
         },
         "zh-Hant": {
@@ -26646,6 +26966,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "開啟"
+          }
+        }
+      }
+    },
+    "On %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上"
+          }
+        }
+      }
+    },
+    "On %@, %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上，%@"
           }
         }
       }
@@ -27535,7 +27875,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 LocalDevVPN 并轻点 Connect。此操作可能会断开其他 VPN App。"
+            "value": "打开 LocalDevVPN 并轻点“连接”。此操作可能会断开其他 VPN 应用。"
           }
         },
         "zh-Hant": {
@@ -28286,7 +28626,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开并轻点“连接”，然后回到 PokiFreeFall。它可能会断开其他 VPN App。"
+            "value": "打开并轻点“连接”，然后回到 PokiFreeFall。它可能会断开其他 VPN 应用。"
           }
         },
         "zh-Hant": {
@@ -28434,6 +28774,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenAI"
+          }
+        }
+      }
+    },
+    "OpenAI Decisions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 决策接口"
+          }
+        }
+      }
+    },
+    "OpenAI Decisions posts to the shared chat Base URL plus /decisions. Use this for a Decisions-API model such as gpt-6-luna-decision.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“OpenAI 决策接口”会向共享聊天 Base URL 加上 /decisions 发送请求；适用于 gpt-6-luna-decision 等决策接口模型。"
           }
         }
       }
@@ -30292,6 +30652,26 @@
         }
       }
     },
+    "Perception Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "感知模型"
+          }
+        }
+      }
+    },
+    "Perception Model Third-Party API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "感知模型第三方 API"
+          }
+        }
+      }
+    },
     "Permissions": {
       "localizations": {
         "zh-Hans": {
@@ -31553,7 +31933,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在代理 App 中开启本地连接，或允许显示 iOS 运行提示条直接启动。本地连接当前已关闭。"
+            "value": "请在代理应用 中开启本地连接，或允许显示 iOS 运行提示条直接启动。本地连接当前已关闭。"
           }
         },
         "zh-Hant": {
@@ -33198,6 +33578,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "PokiFreeFall 會了解你在什麼時間用哪些 App。興趣和建議由你的聊天模型根據摘要和螢幕標題生成。關於你的每個回答仍由這部 iPhone 上的模型檢查，涉及隱私時會先問你。"
+          }
+        }
+      }
+    },
+    "Poki learns which apps you use and when. Your third-party API writes interests and pill ideas from your summaries and screen titles; only that text is sent. A model on this iPhone still checks every answer about you and asks you first when it's private.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 会了解你使用哪些应用以及使用时间。第三方 API 会根据摘要和屏幕标题生成兴趣与建议胶囊；只会发送这些文本。本机模型仍会核对每条关于你的回答，并在涉及隐私时先询问你。"
           }
         }
       }
@@ -35200,6 +35590,16 @@
         }
       }
     },
+    "Read with Automation Mode off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭自动化模式后读取"
+          }
+        }
+      }
+    },
     "Reading": {
       "localizations": {
         "zh-Hans": {
@@ -35865,6 +36265,16 @@
         }
       }
     },
+    "Release pending cleanup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "释放待处理的清理"
+          }
+        }
+      }
+    },
     "Release to end the conversation.": {
       "localizations": {
         "zh-Hans": {
@@ -36248,6 +36658,16 @@
         }
       }
     },
+    "Reopen, then tap, type and open an app": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开，然后点击、输入并打开应用"
+          }
+        }
+      }
+    },
     "Reorder “Oat flat white, large”": {
       "localizations": {
         "zh-Hans": {
@@ -36609,6 +37029,16 @@
         }
       }
     },
+    "Restore Default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复默认"
+          }
+        }
+      }
+    },
     "Resume": {
       "localizations": {
         "zh-Hans": {
@@ -36829,6 +37259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行檢查"
+          }
+        }
+      }
+    },
+    "Run Reconnect Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即重新连接"
           }
         }
       }
@@ -37260,6 +37700,16 @@
         }
       }
     },
+    "Save Prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存提示词"
+          }
+        }
+      }
+    },
     "Save address": {
       "localizations": {
         "zh-Hans": {
@@ -37388,6 +37838,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存。可以修改後再次儲存，也可以維持現狀。"
+          }
+        }
+      }
+    },
+    "Saved. The decision and perception models reuse the chat model’s connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存。决策模型和感知模型会复用聊天模型的连接。"
+          }
+        }
+      }
+    },
+    "Saved. The next request uses this prompt.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存，下一次请求将使用此提示词。"
           }
         }
       }
@@ -38986,7 +39456,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将 Loopback Address 设为 10.7.0.1。"
+            "value": "将 回环地址 设为 10.7.0.1。"
           }
         },
         "zh-Hant": {
@@ -39484,6 +39954,16 @@
         }
       }
     },
+    "Settings Header": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置分组标题"
+          }
+        }
+      }
+    },
     "Settings › Developer Mode": {
       "localizations": {
         "zh-Hans": {
@@ -39667,6 +40147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "已分享"
+          }
+        }
+      }
+    },
+    "Shared with Chat Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与聊天模型共享"
           }
         }
       }
@@ -40292,6 +40782,16 @@
         }
       }
     },
+    "Sign in to your Apple Account so Poki can download updates automatically, update with 全能签 without an account, or update Poki using Poki Setup on your Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Apple 账户后，Poki 可自动下载更新；也可以不登录账户而使用全能签更新，或在 Mac 上使用 Poki Setup 更新 Poki。"
+          }
+        }
+      }
+    },
     "Sign in with ChatGPT": {
       "localizations": {
         "zh-Hans": {
@@ -40840,7 +41340,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "10.7.0.1 上有回应，但不是这台 iPhone。有代理 App 占用了这个地址。在 Karing 里，进入“设置”，再进入 TUN，把 Loopback Address 设为 10.7.0.1。在其他代理 App 中，为 10.7.0.1 打开回环或反射设置。"
+            "value": "10.7.0.1 上有回应，但不是这台 iPhone。有代理应用 占用了这个地址。在 Karing 里，进入“设置”，再进入 TUN，把 回环地址 设为 10.7.0.1。在其他代理应用 中，为 10.7.0.1 打开回环或反射设置。"
           }
         },
         "zh-Hant": {
@@ -41190,6 +41690,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "換一種方式開始？"
+          }
+        }
+      }
+    },
+    "Start Cellular Connection Test": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始蜂窝网络连接测试"
           }
         }
       }
@@ -42357,6 +42867,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "系統工具"
+          }
+        }
+      }
+    },
+    "System One (Jev)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System One（Jev）"
+          }
+        }
+      }
+    },
+    "System One uses the shared chat Base URL to derive the provider’s System One endpoint (OpenCode Go: …/systemone/v1/systemone). Use this for jev-1.14.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“System One”会根据共享聊天 Base URL 推导服务商的 System One 接口地址（OpenCode Go：…/systemone/v1/systemone）；适用于 jev-1.14。"
           }
         }
       }
@@ -44077,6 +44607,16 @@
         }
       }
     },
+    "The ChatGPT voice conversation ended.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 语音对话已结束。"
+          }
+        }
+      }
+    },
     "The HTTPS address where the server takes MCP requests, for example https://mcp.example.com/mcp.": {
       "localizations": {
         "zh-Hans": {
@@ -44445,7 +44985,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内置本地连接只能在真机上运行。请使用上方的代理 App。"
+            "value": "内置本地连接只能在真机上运行。请使用上方的代理应用。"
           }
         },
         "zh-Hant": {
@@ -44461,7 +45001,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "访问 Apple 签名服务器（gs.apple.com）时未收到有效响应。请在代理或 VPN App 中将 gs.apple.com 设为直连（DIRECT），或切换其他节点后重试。"
+            "value": "访问 Apple 签名服务器（gs.apple.com）时未收到有效响应。请在代理或 VPN 应用 中将 gs.apple.com 设为直连（DIRECT），或切换其他节点后重试。"
           }
         },
         "zh-Hant": {
@@ -44506,6 +45046,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "除錯套件包含供 PokiFreeFall 維護者使用的記錄和設定，不含金鑰、密碼、聊天、記憶和螢幕文字。"
+          }
+        }
+      }
+    },
+    "The decision and perception models reuse the currently selected chat model’s base URL, API key and API style. Enter only a model ID (and its decision API format for jev models); change the chat model’s connection to update both at once.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决策模型和感知模型复用当前所选聊天模型的 Base URL、API 密钥和 API 风格。只需填写模型 ID（jev 模型还需选择决策 API 格式）；更改聊天模型的连接后两者会同时更新。"
           }
         }
       }
@@ -45118,6 +45668,16 @@
         }
       }
     },
+    "The loopback connection closed during the opening handshake, and Poki could not open its own automation session (%@). Check the loopback in Setup, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回环连接在开始握手期间关闭，Poki 无法打开自己的自动化会话（%@）。请在“设置”中检查回环，然后重试。"
+          }
+        }
+      }
+    },
     "The loopback is on, but this iPhone does not answer through it yet. Turn %@ off and on again, then pair again.": {
       "localizations": {
         "zh-Hans": {
@@ -45235,6 +45795,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型正在檢查這一步"
+          }
+        }
+      }
+    },
+    "The model is chosen from the list the shared chat connection offers. Refresh after switching the chat model or its key; enter an ID manually only when the service offers no model list.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型从共享聊天连接提供的列表中选取。切换聊天模型或其密钥后请刷新；仅当服务不提供模型列表时才手动填写 ID。"
           }
         }
       }
@@ -46277,6 +46847,26 @@
         }
       }
     },
+    "The service returned no models. Enter a model ID manually.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该服务未返回任何模型，请手动填写模型 ID。"
+          }
+        }
+      }
+    },
+    "The shared chat Base URL cannot derive this decision endpoint.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法根据共享聊天模型的 Base URL 推导该决策接口地址。"
+          }
+        }
+      }
+    },
     "The sign-in code ran out. Start again.": {
       "localizations": {
         "zh-Hans": {
@@ -46666,6 +47256,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在思考"
+          }
+        }
+      }
+    },
+    "Third-Party API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第三方 API"
           }
         }
       }
@@ -47200,6 +47800,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "這是 iPhone 重新啟動後 PokiFreeFall 首次啟動自動化，因此 iOS 會要求輸入鎖屏密碼，可能要等 PokiFreeFall 第一次操作手機時才會要求。該螢幕屬於 iOS。PokiFreeFall 無法看到或讀取你輸入的內容，並且在下次重新啟動前只會詢問一次。"
+          }
+        }
+      }
+    },
+    "This is the full text injected ahead of the system prompt and Split View prompt while Unrestricted Mode is on. Saving it takes effect on the next request. Leave it blank to inject nothing; the switch stays on. Your edited text is kept across updates until you tap Restore Default.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启破甲模式后，以下全文会注入到系统提示词和分屏提示词之前。保存后将在下一次请求生效。留空则不会注入任何内容，开关仍保持开启。你编辑的文本会在更新后保留，直到你点击“恢复默认”。"
           }
         }
       }
@@ -48670,7 +49280,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在代理 App 中开启本地连接，可以是 Surge 或 Loon 的 PokiFreeFall 模块、sing-box 的 loopback_address，或 Shadowrocket 的“设置 › 其他 › 包含路由 10.7.0.1/32”。然后连接无线局域网。"
+            "value": "在代理应用 中开启本地连接，可以是 Surge 或 Loon 的 PokiFreeFall 模块、sing-box 的 loopback_address，或 Shadowrocket 的“设置 › 其他 › 包含路由 10.7.0.1/32”。然后连接无线局域网。"
           }
         },
         "zh-Hant": {
@@ -48698,7 +49308,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接 LocalDevVPN，或在代理 App 中启用 PokiFreeFall 模块。"
+            "value": "连接 LocalDevVPN，或在代理应用 中启用 PokiFreeFall 模块。"
           }
         },
         "zh-Hant": {
@@ -49269,7 +49879,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用你的代理 App"
+            "value": "使用你的代理应用"
           }
         },
         "zh-Hant": {
@@ -49614,6 +50224,16 @@
         }
       }
     },
+    "Unrestricted Prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "破甲提示词"
+          }
+        }
+      }
+    },
     "Until %@": {
       "localizations": {
         "zh-Hans": {
@@ -49886,6 +50506,26 @@
         }
       }
     },
+    "Update with 全能签": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用全能签更新"
+          }
+        }
+      }
+    },
+    "Update with 全能签 downloads the unsigned IPA and opens the share sheet; choose 全能签 there to sign and install it without an Apple Account.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“使用全能签更新”会下载未签名的 IPA 并打开系统分享面板；在面板中选择全能签即可完成签名和安装，无需 Apple 账户。"
+          }
+        }
+      }
+    },
     "Updated": {
       "extractionState": "manual",
       "localizations": {
@@ -49943,6 +50583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在更新 PokiFreeFall"
+          }
+        }
+      }
+    },
+    "Use": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用"
           }
         }
       }
@@ -50041,7 +50691,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用免费的 LocalDevVPN、你已有的代理 App，或 内置本地连接。"
+            "value": "使用免费的 LocalDevVPN、你已有的代理应用，或 内置本地连接。"
           }
         },
         "zh-Hant": {
@@ -50212,7 +50862,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用你的代理 App"
+            "value": "使用你的代理应用"
           }
         },
         "zh-Hant": {
@@ -51764,6 +52414,16 @@
         }
       }
     },
+    "Whole tasks, 5 rounds, then a session that cannot read": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整任务 5 轮，然后测试无法读取的会话"
+          }
+        }
+      }
+    },
     "Wi-Fi": {
       "localizations": {
         "zh-Hans": {
@@ -51913,7 +52573,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用免费 Apple ID 自签名的 App 会在 7 天后过期，且最多同时安装 3 个（PokiFreeFall 和 PokiFreeFall Runner 占 2 个）。用免费 Apple ID 签名时，请安装外部代理通道版，并使用 LocalDevVPN 或兼容的 VPN App。"
+            "value": "使用免费 Apple ID 自签名的 App 会在 7 天后过期，且最多同时安装 3 个（PokiFreeFall 和 PokiFreeFall Runner 占 2 个）。用免费 Apple ID 签名时，请安装外部代理通道版，并使用 LocalDevVPN 或兼容的 VPN 应用。"
           }
         },
         "zh-Hant": {
@@ -51951,7 +52611,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用免费 Apple ID 自签名的 App 会在 7 天后过期，且最多同时安装 3 个（PokiFreeFall 和 PokiFreeFall Runner 占 2 个）。免费账户也无法签名 VPN，因此需要通过代理 App 或 LocalDevVPN 提供本地连接。"
+            "value": "使用免费 Apple ID 自签名的 App 会在 7 天后过期，且最多同时安装 3 个（PokiFreeFall 和 PokiFreeFall Runner 占 2 个）。免费账户也无法签名 VPN，因此需要通过代理应用 或 LocalDevVPN 提供本地连接。"
           }
         },
         "zh-Hant": {
@@ -52938,7 +53598,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的代理 App 或 LocalDevVPN"
+            "value": "你的代理应用 或 LocalDevVPN"
           }
         },
         "zh-Hant": {
@@ -52954,7 +53614,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在代理 App 中开启 PokiFreeFall 模块或路由后重连。本地连接已开启，但未路由 10.7.0.1。"
+            "value": "请在代理应用 中开启 PokiFreeFall 模块或路由后重连。本地连接已开启，但未路由 10.7.0.1。"
           }
         },
         "zh-Hant": {
@@ -54023,7 +54683,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS 会把它显示为 VPN。开启后可能断开其他 VPN App。如需保留兼容的 VPN，请改选“外部代理通道”。"
+            "value": "iOS 会把它显示为 VPN。开启后可能断开其他 VPN 应用。如需保留兼容的 VPN，请改选“外部代理通道”。"
           }
         },
         "zh-Hant": {
@@ -54039,7 +54699,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS 会把它显示为 VPN。开启后可能断开其他 VPN App。如需保留兼容的 VPN，请改用上方的代理 App。"
+            "value": "iOS 会把它显示为 VPN。开启后可能断开其他 VPN 应用。如需保留兼容的 VPN，请改用上方的代理应用。"
           }
         },
         "zh-Hant": {

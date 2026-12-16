@@ -27,14 +27,14 @@ struct FreefallPromptEditorView: View {
             Section {
                 Button("Save Prompt") {
                     FreefallMode.savePrompt(draft)
-                    status = "Saved. The next request uses this prompt."
+                    status = AppLocalization.text("Saved. The next request uses this prompt.")
                 }
                 .accessibilityIdentifier("freefall.prompt.save")
 
                 Button("Restore Default") {
                     FreefallMode.restoreDefaultPrompt()
                     draft = FreefallMode.effectivePrompt
-                    status = "Default prompt restored."
+                    status = AppLocalization.text("Default prompt restored.")
                 }
                 .accessibilityIdentifier("freefall.prompt.restore")
 
@@ -47,7 +47,7 @@ struct FreefallPromptEditorView: View {
             }
         }
         .settingsPage()
-        .navigationTitle(Text(verbatim: "Unrestricted Prompt"))
+        .navigationTitle(Text(verbatim: AppLocalization.text("Unrestricted Prompt")))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

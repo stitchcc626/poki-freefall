@@ -27,7 +27,9 @@ final class PiLoop {
         var googleMediaResolution: GoogleMediaResolution? = nil
         var includeThoughts: Bool = true
 
-        static let standard = RequestOptions()
+        /// Room for the two newest screenshots: enough to compare a step with the screen before it,
+        /// while earlier frames stay out of every request (the model can call get_screenshot by id).
+        static let standard = RequestOptions(maxToolResultImages: 2)
     }
 
     /// This many steps in a row with the same call and the same screen end the task as stuck.
@@ -44,6 +46,8 @@ final class PiLoop {
     private let toolPolicy = ToolPolicy()
     private let gate = StopGate()
     private let terminalBox = TerminalShortCircuitBox()
+    /// Last screenshot attached to a tool result, so a consecutive identical frame is sent once.
+    private let frameEcho = FrameEcho()
     /// A custom address's HTTP client, which repairs a doubled `data:` stream and keeps what the address
     /// answered for the log.
     private let endpoint: CustomEndpointClient?
@@ -316,6 +320,7 @@ final class PiLoop {
         self.requestOptions = requestOptions
         let gate = self.gate
         let terminalBox = self.terminalBox
+        let echo = self.frameEcho
         let endpoint = provider == .custom ? CustomEndpointClient(for: model, sessionID: sessionID) : nil
         self.endpoint = endpoint
         let stall = self.stall
@@ -369,7 +374,7 @@ final class PiLoop {
                         terminalBox.clearSummary()
                     }
                 }
-                return Self.result(answer)
+                return Self.result(answer, echo: echo)
             }
             if spec.name == "finish_task" {
                 return .finish(FinishToolCache(execute: execute))
@@ -536,6 +541,7 @@ final class PiLoop {
              onText: @escaping @MainActor (String) -> Void) async -> Outcome {
         gate.reset()
         stall.reset()
+        frameEcho.reset()
         terminalBox.reset(evaluator: terminalSummaryForTool)
         defer { terminalBox.reset(evaluator: nil) }
         toolPolicy.set(includeMemoryAttribution: includeMemoryAttribution,
@@ -674,9 +680,17 @@ final class PiLoop {
         }
     }
 
-    private nonisolated static func result(_ answer: PokiCore.ToolAnswer) -> AgentToolResult {
-        var content: [ContentBlock] = [.text(TextContent(text: answer.text))]
-        if let jpeg = answer.jpeg { content.append(.image(ImageContent(data: jpeg.base64EncodedString(), mimeType: "image/jpeg"))) }
+    private nonisolated static func result(_ answer: PokiCore.ToolAnswer, echo: FrameEcho? = nil) -> AgentToolResult {
+        var text = answer.text
+        var jpeg = answer.jpeg
+        // DeskDive-style frame gate: an unchanged picture since the last attached one is not sent
+        // again. Its text (with the screenshot id) stays, so get_screenshot can still bring it back.
+        if let picture = jpeg, let echo, echo.isRepeat(picture) {
+            text += "\n" + AppLocalization.text(LocalizedStringResource("画面与上一张截图完全相同（未变化），本次不重复附带图片。"))
+            jpeg = nil
+        }
+        var content: [ContentBlock] = [.text(TextContent(text: text))]
+        if let jpeg { content.append(.image(ImageContent(data: jpeg.base64EncodedString(), mimeType: "image/jpeg"))) }
         return AgentToolResult(content: content, isError: answer.isError)
     }
 
@@ -708,6 +722,24 @@ final class PiLoop {
             return rest.isEmpty ? said : said + " (" + rest + ")"
         }
         return AppLocalization.text(LocalizedStringResource("\(provider.name), \(message.isEmpty ? AppLocalization.text("the request failed.") : message)"))
+    }
+}
+
+/// Remembers the last screenshot attached to a tool result in this loop, so a consecutive
+/// byte-identical frame is not sent to the model a second time (a DeskDive-style frame gate).
+private final class FrameEcho: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: Data?
+
+    func reset() { lock.withLock { last = nil } }
+
+    /// True when `jpeg` equals the frame attached last; a new frame becomes the one to compare with.
+    func isRepeat(_ jpeg: Data) -> Bool {
+        lock.withLock {
+            if last == jpeg { return true }
+            last = jpeg
+            return false
+        }
     }
 }
 
