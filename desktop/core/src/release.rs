@@ -1,4 +1,5 @@
-//! Beta releases from this app's GitHub repository (stitchcc626/poki-freefall).
+//! Beta releases from this app's GitHub repository (stitchcc626/poki-freefall) and its Gitee
+//! mirror (stitchxin/poki-freefall).
 //! Poki Setup installs the external edition because a team profile cannot sign its built-in tunnel.
 use crate::{Error, Result, Reporter, paths};
 pub use crate::release_catalog::Pin;
@@ -7,6 +8,8 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 pub const DEFAULT_REPO: &str = "stitchcc626/poki-freefall";
+// Gitee mirror of the same tags/assets, read first where GitHub is slow or unreachable.
+pub const GITEE_REPO: &str = "stitchxin/poki-freefall";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -14,6 +17,7 @@ pub enum ReleaseSource {
     R2,
     #[default]
     Github,
+    Gitee,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +31,10 @@ pub struct Release {
     pub channel: Channel,
     pub ipa_url: String,
     pub ipa_name: String,
+    /// Set when the host splits the IPA (Gitee's 100 MB attachment limit): the part URLs in
+    /// order. `ipa_url` is the first part; empty for a single-file IPA.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ipa_parts: Vec<String>,
     pub signing_url: Option<String>,
     pub sums_url: Option<String>,
     pub notes: String,
@@ -61,6 +69,63 @@ struct GhAsset {
     browser_download_url: String,
     #[serde(flatten)]
     pin: Option<Pin>,
+    /// Part URLs in order for a host that splits an asset into files under its size cap.
+    #[serde(skip)]
+    parts: Vec<String>,
+}
+
+/// A release as Gitee's `/repos/{owner}/{repo}/releases` returns it (same tags and asset names as
+/// GitHub, but `body`/`created_at` and no draft or html_url field).
+#[derive(Deserialize, Clone)]
+struct GiteeRelease {
+    tag_name: String,
+    #[serde(default)]
+    prerelease: bool,
+    created_at: Option<String>,
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<GiteeAsset>,
+}
+#[derive(Deserialize, Clone)]
+struct GiteeAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+fn gitee_to_gh(r: GiteeRelease) -> GhRelease {
+    use std::collections::BTreeMap;
+    let mut assets = Vec::new();
+    // `<ipa>.part1`, `<ipa>.part2`, ... (Gitee caps one attachment at 100 MB) become one logical
+    // IPA asset again: its `parts` keep the URLs in numeric order; `ipa_url` is the first part.
+    let mut split: BTreeMap<String, Vec<(u32, String)>> = BTreeMap::new();
+    for a in r.assets {
+        let part = a.name.rsplit_once(".part").and_then(|(base, n)| {
+            n.parse::<u32>().ok().filter(|_| base.ends_with(".ipa")).map(|num| (base.to_string(), num))
+        });
+        match part {
+            Some((base, num)) => split.entry(base).or_default().push((num, a.browser_download_url)),
+            None => assets.push(GhAsset { name: a.name, browser_download_url: a.browser_download_url, pin: None, parts: Vec::new() }),
+        }
+    }
+    for (base, mut chunks) in split {
+        chunks.sort_by_key(|(n, _)| *n);
+        if !chunks.is_empty() && chunks.iter().enumerate().all(|(i, (n, _))| *n == i as u32 + 1) {
+            let parts: Vec<String> = chunks.into_iter().map(|(_, url)| url).collect();
+            let first = parts[0].clone();
+            assets.push(GhAsset { name: base, browser_download_url: first, pin: None, parts });
+        }
+    }
+    GhRelease {
+        tag_name: r.tag_name,
+        prerelease: r.prerelease,
+        draft: false,
+        published_at: r.created_at,
+        body: r.body,
+        html_url: None,
+        assets,
+        source: ReleaseSource::Gitee,
+        source_notice: None,
+    }
 }
 
 pub fn repo() -> String { DEFAULT_REPO.into() }
@@ -211,6 +276,43 @@ async fn github_list() -> Result<Vec<GhRelease>> {
     Ok(list)
 }
 
+/// All releases on the Gitee mirror, in Gitee's shape mapped onto the GitHub record used below.
+async fn gitee_releases() -> Result<Vec<GhRelease>> {
+    let list: Vec<GiteeRelease> = client()?
+        .get(format!("https://gitee.com/api/v5/repos/{GITEE_REPO}/releases?per_page=100"))
+        .header("Accept", "application/json")
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await?
+        .error_for_status()
+        .map_err(|e| Error::msg(format!("Could not read Poki's releases from Gitee ({e}). Check the connection and try again.")))?
+        .json()
+        .await?;
+    Ok(list.into_iter().map(gitee_to_gh).collect())
+}
+
+async fn gitee_list() -> Result<Vec<GhRelease>> {
+    let mut list = gitee_releases().await?;
+    list.retain(|r| !r.draft && release_channel(r) == Some(Channel::Beta));
+    if list.is_empty() {
+        return Err(Error::msg("No Beta releases are available on Gitee. Try again later."));
+    }
+    list.sort_by(|a, b| b.published_at.cmp(&a.published_at));
+    Ok(list)
+}
+
+/// The app's update list: GitHub first (the canonical release), the Gitee mirror when GitHub
+/// cannot be read (for networks where GitHub is blocked or times out).
+async fn app_list() -> Result<Vec<GhRelease>> {
+    match list().await {
+        Ok(list) => Ok(list),
+        Err(github) => {
+            tracing::debug!("GitHub releases unavailable ({github}); falling back to Gitee");
+            gitee_list().await.map_err(|gitee| Error::msg(format!("No Beta releases could be read from GitHub ({github}) or Gitee ({gitee}). Try again later.")))
+        }
+    }
+}
+
 async fn list() -> Result<Vec<GhRelease>> {
     // Updates come only from this repository's GitHub Releases. The old signed R2 catalog is not read.
     let mut list = github_list().await?;
@@ -226,7 +328,7 @@ async fn list() -> Result<Vec<GhRelease>> {
     Ok(list)
 }
 
-/// An installable Poki release (one with the external IPA) from GitHub's answer.
+/// An installable Poki release (one with the external IPA) from a release host's answer.
 fn installable(r: &GhRelease) -> Option<(Channel, Release)> {
     let channel = Channel::of_app_release(&r.tag_name, r.prerelease)?;
     let ipa = r.assets.iter().find(|a| a.name.starts_with("Poki-external-") && a.name.ends_with(".ipa"))?;
@@ -247,6 +349,7 @@ fn installable(r: &GhRelease) -> Option<(Channel, Release)> {
             channel,
             ipa_url: ipa.browser_download_url.clone(),
             ipa_name: ipa.name.clone(),
+            ipa_parts: ipa.parts.clone(),
             signing_url: r.assets.iter().find(|a| a.name == "Poki-signing.zip").map(|a| a.browser_download_url.clone()),
             sums_url: r.assets.iter().find(|a| a.name == "SHA256SUMS").map(|a| a.browser_download_url.clone()),
             notes: r.body.clone().unwrap_or_default(),
@@ -281,7 +384,12 @@ fn pick(list: &[GhRelease], channel: Channel) -> Option<Release> {
 pub async fn latest() -> Result<Release> { latest_in(Channel::Beta).await }
 
 pub async fn latest_in(_channel: Channel) -> Result<Release> {
-    pick(&list().await?, Channel::Beta).ok_or_else(|| Error::msg("No Beta release with an installable IPA is available. Try again later."))
+    pick(&app_list().await?, Channel::Beta).ok_or_else(|| Error::msg("No Beta release with an installable IPA is available. Try again later."))
+}
+
+/// The newest Beta release straight from the Gitee mirror (the fallback source), for diagnostics.
+pub async fn latest_gitee() -> Result<Release> {
+    pick(&gitee_list().await?, Channel::Beta).ok_or_else(|| Error::msg("No Beta release with an installable IPA is available on Gitee. Try again later."))
 }
 
 /// Update information in the legacy channel-list response format.
@@ -568,7 +676,30 @@ pub async fn fetch(release: &Release, reporter: &Reporter) -> Result<(PathBuf, O
     let expected = sum_for(&sums, &release.ipa_name).ok_or_else(|| Error::msg("The IPA is missing its checksum"))?;
     if !ipa.is_file() || sha256_file(&ipa)? != expected {
         let part = dir.join(format!("{}.part", release.ipa_name));
-        download(&release.ipa_url, &part, reporter, "release").await?;
+        if release.ipa_parts.is_empty() {
+            download(&release.ipa_url, &part, reporter, "release").await?;
+        } else {
+            // The host splits the IPA under its attachment size cap: fetch every part, join them
+            // in order, then check the whole file against the same SHA256SUMS entry.
+            reporter.note("release", format!("Downloading {} parts of {}", release.ipa_parts.len(), release.ipa_name));
+            let mut chunks: Vec<PathBuf> = Vec::with_capacity(release.ipa_parts.len());
+            for (i, url) in release.ipa_parts.iter().enumerate() {
+                let chunk = dir.join(format!("{}.part{}.download", release.ipa_name, i + 1));
+                download(url, &chunk, reporter, "release").await?;
+                chunks.push(chunk);
+            }
+            let joined = (|| -> Result<()> {
+                let mut out = std::fs::File::create(&part)?;
+                for chunk in &chunks {
+                    let mut input = std::fs::File::open(chunk)?;
+                    std::io::copy(&mut input, &mut out)?;
+                }
+                out.sync_all()?;
+                Ok(())
+            })();
+            for chunk in &chunks { let _ = std::fs::remove_file(chunk); }
+            joined?;
+        }
         if sha256_file(&part)? != expected {
             let _ = std::fs::remove_file(&part);
             return Err(Error::msg("The downloaded IPA does not match the release's checksum. Try again."));
@@ -776,7 +907,7 @@ mod tests {
             html_url: None,
             source: ReleaseSource::Github,
             source_notice: None,
-            assets: ipa.map(|n| vec![GhAsset { name: n.into(), browser_download_url: format!("https://x/{n}"), pin: None }]).unwrap_or_default(),
+            assets: ipa.map(|n| vec![GhAsset { name: n.into(), browser_download_url: format!("https://x/{n}"), pin: None, parts: Vec::new() }]).unwrap_or_default(),
         }
     }
 
@@ -857,8 +988,8 @@ mod tests {
     #[test]
     fn desktop_installer_found_on_any_release() {
         let mut ios = gh("ios-prealpha-0.2.8-441", true, "2026-11-08T08:00:00Z", Some("Poki-external-0.2.8-441.ipa"));
-        ios.assets.push(GhAsset { name: "PokiSetup-0.2.1-300-macos.dmg".into(), browser_download_url: "https://x/dmg".into(), pin: None });
-        ios.assets.push(GhAsset { name: "PokiSetup-0.2.1-300-windows-x64-setup.exe".into(), browser_download_url: "https://x/exe".into(), pin: None });
+        ios.assets.push(GhAsset { name: "PokiSetup-0.2.1-300-macos.dmg".into(), browser_download_url: "https://x/dmg".into(), pin: None, parts: Vec::new() });
+        ios.assets.push(GhAsset { name: "PokiSetup-0.2.1-300-windows-x64-setup.exe".into(), browser_download_url: "https://x/exe".into(), pin: None, parts: Vec::new() });
         let list = vec![ios];
         let (_, a, v) = pick_desktop(&list, Channel::Stable, "-macos.dmg").unwrap();
         assert_eq!((a.name.as_str(), v.as_str()), ("PokiSetup-0.2.1-300-macos.dmg", "0.2.1-300"));
@@ -923,8 +1054,66 @@ mod tests {
         assert_eq!(pick(&list[4..], Channel::PreAlpha).unwrap().tag, "ios-prealpha-latest");
 
         let mut app = gh("app-alpha-latest", true, "2026-11-09T06:00:00Z", None);
-        app.assets.push(GhAsset { name: "PokiSetup-0.2.2-640-macos.dmg".into(), browser_download_url: "https://x/a".into(), pin: None });
+        app.assets.push(GhAsset { name: "PokiSetup-0.2.2-640-macos.dmg".into(), browser_download_url: "https://x/a".into(), pin: None, parts: Vec::new() });
         assert_eq!(pick_desktop(&[app], Channel::Alpha, "-macos.dmg").unwrap().2, "0.2.2-640");
+    }
+
+    #[test]
+    fn gitee_release_maps_to_installable_source() {
+        let raw = r#"[{"id":1464254,"tag_name":"app-2.0-beta.7","prerelease":true,"created_at":"2026-12-16T23:40:00+08:00","body":"notes","assets":[{"name":"Poki-external-2.0-7.ipa","browser_download_url":"https://gitee.com/stitchxin/poki-freefall/releases/download/app-2.0-beta.7/Poki-external-2.0-7.ipa"},{"name":"SHA256SUMS","browser_download_url":"https://gitee.com/stitchxin/poki-freefall/releases/download/app-2.0-beta.7/SHA256SUMS"}]}]"#;
+        let parsed: Vec<GiteeRelease> = serde_json::from_str(raw).unwrap();
+        let list: Vec<GhRelease> = parsed.into_iter().map(gitee_to_gh).collect();
+        let (channel, selected) = installable(&list[0]).unwrap();
+        assert_eq!(channel, Channel::Beta);
+        assert_eq!((selected.version.as_str(), selected.build.as_str()), ("2.0", "7"));
+        assert_eq!(selected.source, ReleaseSource::Gitee);
+        assert_eq!(selected.ipa_url, "https://gitee.com/stitchxin/poki-freefall/releases/download/app-2.0-beta.7/Poki-external-2.0-7.ipa");
+        assert!(selected.sums_url.unwrap().ends_with("/SHA256SUMS"));
+        assert_eq!(pick(&list, Channel::Beta).unwrap().tag, "app-2.0-beta.7");
+        assert_eq!(serde_json::to_string(&ReleaseSource::Gitee).unwrap(), "\"gitee\"");
+    }
+
+    #[test]
+    fn gitee_split_ipa_assets_are_grouped_in_numeric_order() {
+        let raw = r#"[{"tag_name":"app-2.0-beta.7","prerelease":true,"created_at":"2026-12-16T23:40:00+08:00","assets":[
+            {"name":"Poki-external-2.0-7.ipa.part2","browser_download_url":"https://g/part2"},
+            {"name":"SHA256SUMS","browser_download_url":"https://g/SHA256SUMS"},
+            {"name":"Poki-external-2.0-7.ipa.part1","browser_download_url":"https://g/part1"}]}]"#;
+        let parsed: Vec<GiteeRelease> = serde_json::from_str(raw).unwrap();
+        let list: Vec<GhRelease> = parsed.into_iter().map(gitee_to_gh).collect();
+        let names: Vec<&str> = list[0].assets.iter().map(|a| a.name.as_str()).collect();
+        assert!(names.contains(&"Poki-external-2.0-7.ipa") && names.contains(&"SHA256SUMS"), "assets: {names:?}");
+        assert!(!names.iter().any(|n| n.contains(".part")), "parts are folded into the IPA: {names:?}");
+        let (channel, selected) = installable(&list[0]).unwrap();
+        assert_eq!(channel, Channel::Beta);
+        assert_eq!(selected.ipa_parts, vec!["https://g/part1".to_string(), "https://g/part2".to_string()]);
+        assert_eq!(selected.ipa_url, "https://g/part1");
+        assert_eq!(selected.ipa_name, "Poki-external-2.0-7.ipa");
+        assert_eq!(selected.source, ReleaseSource::Gitee);
+    }
+
+    #[tokio::test]
+    async fn gitee_split_ipa_downloads_joins_and_checks_the_whole_ipa() {
+        use crate::release_catalog::fixture::{Reply, Server};
+        let (_guard, _home) = paths::test_home();
+        let server = Server::start().await;
+        let full = b"first part bytes|second part bytes".to_vec();
+        let expected = hex::encode(Sha256::digest(&full));
+        server.put("/SHA256SUMS", Reply::Body(format!("{expected}  Poki-external-2.0-7.ipa\n").into_bytes()));
+        server.put("/p1", Reply::Body(b"first part bytes|".to_vec()));
+        server.put("/p2", Reply::Body(b"second part bytes".to_vec()));
+        let rel = Release {
+            tag: "app-2.0-beta.7".into(), version: "2.0".into(), build: "7".into(), published_at: String::new(),
+            prerelease: true, channel: Channel::Beta, ipa_url: server.url("/p1"), ipa_name: "Poki-external-2.0-7.ipa".into(),
+            ipa_parts: vec![server.url("/p1"), server.url("/p2")], signing_url: None, sums_url: Some(server.url("/SHA256SUMS")),
+            notes: String::new(), source: ReleaseSource::Gitee, source_notice: None, ipa_pin: None, signing_pin: None,
+        };
+        let (ipa, signing) = fetch(&rel, &Reporter::silent()).await.unwrap();
+        assert_eq!(std::fs::read(&ipa).unwrap(), full);
+        assert_eq!(ipa.file_name().unwrap(), "Poki-external-2.0-7.ipa");
+        assert!(signing.is_none());
+        let dir = ipa.parent().unwrap().to_path_buf();
+        assert!(!dir.join("Poki-external-2.0-7.ipa.part1.download").exists() && !dir.join("Poki-external-2.0-7.ipa.part2.download").exists());
     }
 
     #[test]
@@ -945,9 +1134,9 @@ mod tests {
         assert_eq!(pick(&list, Channel::PreAlpha).unwrap().build, "700");
 
         let mut beta = gh("desktop-v0.3.0-beta.1", true, "2026-11-11T05:00:00Z", None);
-        beta.assets.push(GhAsset { name: "PokiSetup-0.3.0-beta.1-macos.dmg".into(), browser_download_url: "https://x/b".into(), pin: None });
+        beta.assets.push(GhAsset { name: "PokiSetup-0.3.0-beta.1-macos.dmg".into(), browser_download_url: "https://x/b".into(), pin: None, parts: Vec::new() });
         let mut stable = gh("desktop-v0.3.0", false, "2026-11-10T05:00:00Z", None);
-        stable.assets.push(GhAsset { name: "PokiSetup-0.3.0-macos.dmg".into(), browser_download_url: "https://x/s".into(), pin: None });
+        stable.assets.push(GhAsset { name: "PokiSetup-0.3.0-macos.dmg".into(), browser_download_url: "https://x/s".into(), pin: None, parts: Vec::new() });
         let desk = vec![beta, stable];
         assert_eq!(pick_desktop(&desk, Channel::Beta, "-macos.dmg").unwrap().2, "0.3.0");
         assert!(version_key("0.3.0") > version_key("0.3.0-beta.1"));
