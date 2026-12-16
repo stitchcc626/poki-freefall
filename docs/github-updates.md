@@ -48,6 +48,19 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 2）
+
+### 3.0 build 2（OpenCode 全量模型 + 日志设置 + 默认操作提示词 + 自定义实时语音 + 资源镜像）
+- 代码推送：`main` = `57ba289`（`feat(models,logs,voice,assets): OpenCode full model merge, task log levels, default iPhone guide, custom live voice, project mirrors (3.0 build 2)`）；tag `app-3.0-beta.2` 指向 `57ba289`；GitHub 与 Gitee 均已推送 main 与 tag。
+- GitHub Release（匿名 API）：`app-3.0-beta.2`，`draft=false`，`prerelease=true`，资产 `Poki-external-3.0-2.ipa`（111,604,789 字节）与 `SHA256SUMS`（90 字节）。
+- Gitee Release（匿名 API）：`app-3.0-beta.2`，`prerelease=true`；资产 `Poki-external-3.0-2.ipa.part1`（60,000,000 字节）、`part2`（51,604,789 字节）、`SHA256SUMS`；分片拼接与 GitHub 完整 IPA 逐字节一致。
+- IPA 校验（`verify-build30b2-ipa.py` → `BUILD30B2_IPA_VERIFY_OK`）：主 App `nz.zheha.pokifreefall` / `PokiFreeFall` / 3.0 (2)；Widget 3.0 (2)；无签名；主二进制 229,843,680 字节；图标 MAD 0.000；`Assets.car` 与 `ReleaseNotes.json`（8 个版本，含 `app-3.0-beta.2` 说明）均在；`zh-Hans` 2988 键（新增 Record Task Logs / Use for Live Voice / Full (model requests and responses) 等）；二进制含 `opencode.ai/console/api/v1`、`opencode.ai/inference/go/v1`、`Fast, accurate iPhone operation`、`Use for Live Voice`、`raw.githubusercontent.com/stitchcc626/poki-freefall/main/mirror/DDI` 等标记。
+- Swift 单测（WSL swift test）：`OpenCodeModelsTests` 5 passed（目录地址推导、Console/Models 解析与过滤、合并去重）；`DDITests` 4 passed（镜像地址后缀、下载校验、Cryptex/Personalized 切换、URLSession transport）。
+- 镜像可访问性：推送后匿名 `curl` 验证 GitHub raw（200，快捷指令 23,401 字节 / DDI BuildManifest 804,097 字节）与 Gitee raw（-L 后 200，大小同上）。
+- 匿名双源下载校验（`verify-release-build30b2.py`）：GitHub 完整 IPA 与 Gitee part1+part2 拼接均为 111,604,789 字节、SHA-256 `fa0c62386f37b5a76b7abd7cc641598e3ce8ba32ff77102c5d3e35b1f67d0100`；`ANON_DUAL_SOURCE_OK`。
+- 真实客户端示例（WSL examples，断言已更新到 build 2）：`verify_update` → `RELEASE tag=app-3.0-beta.2 version=3.0 build=2 source=Github`、`NEWER_THAN_3_0_1=true`、`UPDATE_CHECK_AND_FETCH_OK`；`verify_gitee` → `parts=2`、`GITEE_FALLBACK_FETCH_OK`；`verify_fetch` → `DIRECT_FETCH_OK`；`LIVE_POKI_CLIENT_VERIFY_OK`。
+- 未实测项（无真机交互环境）：真机上的日志开关/粒度切换界面、自定义供应商 Live Voice 会话、`shortcuts://import-shortcut` 的真实导入面板、提示词注入后的真机任务速度与准确率变化；已由构建、单测、raw 镜像访问校验、匿名双源下载与真实 release 逻辑示例覆盖。
+
 ## 验证记录（2026-12-17，3.0 build 1）
 
 ### 3.0 build 1（下载整体进度 / 取消 / 续传 / 手动选源）
