@@ -279,7 +279,7 @@ struct ChatView: View {
                                plan: chat.planSteps, app: sampleScene == nil ? chat.taskApp : ChatModel.Sample.app(sampleScene),
                                shot: shot, rise: reduceMotion || !(sampleScene == nil || sampleScene == "demo") ? nil : rise,
                                waitingQuestion: chat.waitingQuestion?.id, answer: { chat.answer($0, picked: true) }, otherAnswer: { writing = true },
-                               cardActions: cardActions, showConsole: { shellTab = .console }, showSandboxDetail: { sandboxDetail = $0 }) {
+                               cardActions: cardActions, showSandboxDetail: { sandboxDetail = $0 }) {
                     if let hint = currentSetupHint {
                         SetupHintLine(hint: hint, openSetupStep: openSetupStep, openSetup: openSetup, openModel: openModel)
                     }
@@ -866,8 +866,6 @@ struct ChatTranscript<Footer: View>: View {
     var otherAnswer: () -> Void = {}
     /// What a result card can do here; nil where the conversation is only shown.
     var cardActions: ResultCardActions? = nil
-    /// The chat card's "View full output in Console": switches the shell to the Console room.
-    var showConsole: () -> Void = {}
     /// Opens a sandbox command's detail sheet.
     var showSandboxDetail: (SandboxCommand) -> Void = { _ in }
     @ViewBuilder var footer: () -> Footer
@@ -1147,7 +1145,7 @@ struct ChatTranscript<Footer: View>: View {
                 .padding(.vertical, 4)
                 .transition(PlanMotion.stepTransition)
         case .sandbox(let command):
-            SandboxCommandCard(command: command, context: .chat, showConsole: showConsole, showDetail: { showSandboxDetail(command) })
+            SandboxCommandCard(command: command, context: .chat, showDetail: { showSandboxDetail(command) })
                 .padding(.top, item.startsRun ? 6 : 0)
                 .transition(PlanMotion.stepTransition)
         }

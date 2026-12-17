@@ -14,6 +14,7 @@ struct SandboxCommandDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 titleRow
+                explanationHeader
                 commandBox
                 metaSection
                 outputSection
@@ -31,7 +32,7 @@ struct SandboxCommandDetail: View {
 
     private var titleRow: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text("Sandbox Command")
+            Text("Command Box")
                 .font(Prominent.font(size: 22, relativeTo: .title2, .semibold))
                 .foregroundStyle(Color(.label))
                 .accessibilityAddTraits(.isHeader)
@@ -50,6 +51,28 @@ struct SandboxCommandDetail: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("sandbox.detail.close")
         }
+    }
+
+    @ViewBuilder private var explanationHeader: some View {
+        let info = SandboxCommandExplainer.explain(command)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: info.title)
+                .font(.allo(.headline, .semibold))
+                .foregroundStyle(Color(.label))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: info.detail)
+                .font(.allo(.subheadline))
+                .foregroundStyle(Color(.secondaryLabel))
+                .fixedSize(horizontal: false, vertical: true)
+            if let result = info.resultLine(for: command) {
+                Text(verbatim: result)
+                    .font(.allo(.subheadline))
+                    .foregroundStyle(Tint.green)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("sandbox.detail.explain")
     }
 
     // MARK: Command
@@ -103,7 +126,7 @@ struct SandboxCommandDetail: View {
 
     private func statusChip(now: Date) -> some View {
         let tint = SandboxStatusLook.color(command.status)
-        return Text(verbatim: SandboxStatusLook.badge(command, now: now))
+        return Text(verbatim: SandboxStatusLook.statusText(command))
             .font(.system(.caption2, design: .monospaced))
             .fontWeight(.medium)
             .monospacedDigit()

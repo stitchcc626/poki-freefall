@@ -39,8 +39,8 @@ enum SandboxOutputText {
     static let cursor = "▌"
 }
 
-/// The colour, label and badge wording a command status shares between the inline card and the
-/// detail sheet.
+/// The colour, label and badge wording a command status shares between the explanation row and the
+/// command box (detail sheet).
 enum SandboxStatusLook {
     static func color(_ status: SandboxCommand.Status) -> Color {
         switch status {
@@ -55,20 +55,39 @@ enum SandboxStatusLook {
         String(format: "%.1fs", max(0, seconds))
     }
 
-    /// The badge: "Running · 12s", "exit 0 · 2.4s", "exit 2 · 0.8s", "Timed Out", "Cancelled" or
-    /// "Interrupted".
+    /// The readable badge in an explanation row: "Running · 12s", "Done · 2.4s", "Failed · exit 2",
+    /// "Timed Out", "Cancelled" or "Interrupted".
     static func badge(_ command: SandboxCommand, now: Date = Date()) -> String {
         switch command.status {
         case .running:
             let seconds = Int(max(0, now.timeIntervalSince(command.startedAt)))
             return "\(AppLocalization.text(LocalizedStringResource("Running"))) · \(seconds)s"
+        case .succeeded:
+            let done = AppLocalization.text(LocalizedStringResource("Done"))
+            if let duration = command.displayDuration { return "\(done) · \(durationText(duration))" }
+            return done
+        case .failed:
+            let code = command.exitCode.map(String.init) ?? "?"
+            return "\(AppLocalization.text(LocalizedStringResource("Failed"))) · exit \(code)"
+        case .timedOut:
+            return AppLocalization.text(LocalizedStringResource("Timed Out"))
+        case .cancelled:
+            return AppLocalization.text(LocalizedStringResource("Cancelled"))
+        case .interrupted:
+            return AppLocalization.text(LocalizedStringResource("Interrupted"))
+        }
+    }
+
+    /// The status chip in the command box: "Running", "Done · exit 0", "Failed · exit 2",
+    /// "Timed Out", "Cancelled" or "Interrupted".
+    static func statusText(_ command: SandboxCommand) -> String {
+        switch command.status {
+        case .running:
+            return AppLocalization.text(LocalizedStringResource("Running"))
         case .succeeded, .failed:
             let code = command.exitCode.map(String.init) ?? "?"
-            var text = "exit \(code)"
-            if let duration = command.displayDuration {
-                text += " · " + durationText(duration)
-            }
-            return text
+            let word = AppLocalization.text(LocalizedStringResource(command.status == .succeeded ? "Done" : "Failed"))
+            return "\(word) · exit \(code)"
         case .timedOut:
             return AppLocalization.text(LocalizedStringResource("Timed Out"))
         case .cancelled:
@@ -79,95 +98,96 @@ enum SandboxStatusLook {
     }
 }
 
-// MARK: - Card
+// MARK: - Explanation row
 
-/// One shell command in a Poki conversation: the command line and its status on top, the streamed
-/// output in a monospaced box at most twelve lines high, and a footer that opens the full output or
-/// copies it. In the chat it is the inline terminal card; in the Console room it is one entry of
-/// the conversation's command stream, and its header opens the detail sheet.
+/// One shell command in a Poki conversation as a readable explanation: a status dot, an icon, a
+/// title, a sentence of detail and, once it succeeds, its result. The raw command line and the
+/// output are not shown here any more: the whole row is a button that opens the command box (the
+/// detail sheet with `$ command`, its meta, the full output and the copy actions).
 struct SandboxCommandCard: View {
     enum Context { case chat, console }
 
     var command: SandboxCommand
+    /// The room the row is in (chat or Console); both show the same explanation row.
     var context: Context = .chat
-    /// Chat: opens the Console room on this command. Nil hides the footer button.
-    var showConsole: (() -> Void)? = nil
-    /// Console: opens the detail sheet. Also called by tapping the header line.
+    /// Opens the command box; nil disables the row.
     var showDetail: (() -> Void)? = nil
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .caption) private var lineHeight: CGFloat = 16
-    @State private var contentHeight: CGFloat = 0
-    @State private var isFollowing = true
-    @State private var userScrolling = false
-
-    private static let bottomID = "sandbox.output.bottom"
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            if showsOutput {
-                output.padding(.top, 8)
-            }
-            footer.padding(.top, 8)
+        Button {
+            showDetail?()
+        } label: {
+            row
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: 0.75)
-        }
-        .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+        .buttonStyle(.plain)
+        .disabled(showDetail == nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(Text("Opens the command box"))
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("sandbox.card")
     }
 
-    private var borderColor: Color {
-        command.isRunning ? Tint.blue.opacity(0.28) : Color(.separator).opacity(0.4)
+    private var accessibilityLabel: Text {
+        let info = SandboxCommandExplainer.explain(command)
+        var text = info.title + ", " + info.detail
+        if let result = info.resultLine(for: command) { text += ", " + result }
+        text += ", " + SandboxStatusLook.badge(command)
+        return Text(verbatim: text)
     }
 
-    private var showsOutput: Bool {
-        command.isRunning || !command.output.isEmpty
-    }
-
-    // MARK: Header
-
-    @ViewBuilder private var header: some View {
-        if context == .console, let showDetail {
-            headerLine
-                .contentShape(Rectangle())
-                .onTapGesture(perform: showDetail)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("sandbox.head")
-        } else {
-            headerLine
-        }
-    }
-
-    private var headerLine: some View {
-        HStack(spacing: 7) {
+    private var row: some View {
+        let info = SandboxCommandExplainer.explain(command)
+        return HStack(alignment: .top, spacing: 8) {
             StatusDot(status: command.status)
-            Text(verbatim: "$ ")
-                .font(.system(.caption, design: .monospaced))
-                .fontWeight(.semibold)
-                .foregroundStyle(Tint.blueText)
-            Text(verbatim: singleLineCommand)
-                .font(.system(.caption, design: .monospaced))
-                .fontWeight(.semibold)
-                .foregroundStyle(Color(.label))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 6)
-            badge
+                .padding(.top, 4)
+            icon(info.icon)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: info.title)
+                        .font(.allo(.subheadline, .semibold))
+                        .foregroundStyle(Color(.label))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    badge
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color(.secondaryLabel))
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: info.detail)
+                    .font(.allo(.footnote))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let result = info.resultLine(for: command) {
+                    Text(verbatim: result)
+                        .font(.allo(.footnote))
+                        .foregroundStyle(Tint.green)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: 20)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(borderColor, lineWidth: 0.75)
+        }
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var singleLineCommand: String {
-        command.command.split(whereSeparator: \.isNewline).joined(separator: " ")
+    private var borderColor: Color {
+        command.isRunning ? Tint.blue.opacity(0.28) : Color(.separator).opacity(0.35)
     }
 
     @ViewBuilder private var badge: some View {
@@ -188,189 +208,26 @@ struct SandboxCommandCard: View {
             .monospacedDigit()
             .foregroundStyle(tint)
             .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(tint.opacity(0.12)))
-            .accessibilityIdentifier("sandbox.badge")
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(tint.opacity(0.12)))
+            .overlay(Capsule().strokeBorder(tint.opacity(0.22), lineWidth: 0.5))
+            .fixedSize(horizontal: true, vertical: true)
     }
 
-    // MARK: Output
-
-    private var maximumOutputHeight: CGFloat { lineHeight * 12 + 18 }
-
-    private var outputHeight: CGFloat {
-        min(max(contentHeight, lineHeight + 18), maximumOutputHeight)
-    }
-
-    private var output: some View {
-        ScrollViewReader { proxy in
-            ZStack(alignment: .bottomTrailing) {
-                ScrollView(.vertical) {
-                    outputText
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 9)
-                        .background {
-                            GeometryReader { geometry in
-                                Color.clear.preference(key: SandboxOutputHeightKey.self, value: geometry.size.height)
-                            }
-                        }
-                    Color.clear.frame(height: 0).id(Self.bottomID)
-                }
-                .frame(height: outputHeight)
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.contentSize.height - geometry.containerSize.height - geometry.contentOffset.y
-                } action: { _, distance in
-                    if distance <= 24 {
-                        isFollowing = true
-                    } else if userScrolling {
-                        isFollowing = false
-                    }
-                }
-                .onScrollPhaseChange { _, phase, _ in
-                    userScrolling = phase == .interacting
-                }
-                .onAppear {
-                    isFollowing = true
-                    scrollToBottom(proxy, animated: false)
-                }
-                .onChange(of: command.output) { _, _ in
-                    if command.isRunning, isFollowing {
-                        scrollToBottom(proxy, animated: false)
-                    }
-                }
-                .onChange(of: command.status) { _, status in
-                    if status != .running {
-                        isFollowing = true
-                        scrollToBottom(proxy, animated: false)
-                    }
-                }
-
-                if command.isRunning, !isFollowing {
-                    jumpButton(proxy)
-                        .padding(8)
-                }
-            }
+    private func icon(_ icon: SandboxCommandExplanation.Icon) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Tint.blue.opacity(0.10))
+            Image(systemName: icon.symbolName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Tint.blueText)
         }
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(.systemGray6))
-        }
-        .onPreferenceChange(SandboxOutputHeightKey.self) { height in
-            if abs(height - contentHeight) > 0.5 { contentHeight = height }
-        }
-        .accessibilityIdentifier("sandbox.output")
-    }
-
-    private var outputText: Text {
-        var text = SandboxOutputText.styled(ANSIText.segments(command.output))
-        if command.isRunning {
-            text = text + Text(verbatim: SandboxOutputText.cursor)
-                .fontWeight(.regular)
-                .foregroundColor(.secondary)
-        }
-        return text
-    }
-
-    private func jumpButton(_ proxy: ScrollViewProxy) -> some View {
-        Button {
-            isFollowing = true
-            scrollToBottom(proxy, animated: true)
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 10, weight: .semibold))
-                Text("Jump to latest")
-                    .font(.allo(.caption2, .semibold))
-            }
-            .foregroundStyle(Color(.label))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(.ultraThinMaterial))
-            .overlay(Capsule().strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("sandbox.jump")
-    }
-
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
-        // Let the new text lay out first, then pin the bottom anchor.
-        DispatchQueue.main.async {
-            if animated {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo(Self.bottomID, anchor: .bottom)
-                }
-            } else {
-                proxy.scrollTo(Self.bottomID, anchor: .bottom)
-            }
-        }
-    }
-
-    // MARK: Footer
-
-    private var footer: some View {
-        HStack(spacing: 12) {
-            if context == .chat, let showConsole {
-                Button(action: showConsole) {
-                    footerLabel("View full output in Console")
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("sandbox.openConsole")
-            } else if context == .console, let showDetail {
-                Button(action: showDetail) {
-                    footerLabel("Details")
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("sandbox.detail")
-            }
-            Spacer(minLength: 8)
-            Button(action: copy) {
-                if context == .chat {
-                    footerLabel("Copy")
-                } else {
-                    footerLabel("Copy Output")
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sandbox.copy")
-        }
-    }
-
-    private func footerLabel(_ text: LocalizedStringResource) -> some View {
-        Text(AppLocalization.text(text))
-            .font(.allo(.caption2, .medium))
-            .foregroundStyle(Color(.secondaryLabel))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-    }
-
-    private func copy() {
-        let plain = ANSIText.plain(command.output)
-        switch context {
-        case .chat:
-            let trimmed = plain.trimmingCharacters(in: .newlines)
-            UIPasteboard.general.string = trimmed.isEmpty ? "$ " + command.command : "$ " + command.command + "\n" + trimmed
-        case .console:
-            UIPasteboard.general.string = plain
-        }
+        .frame(width: 30, height: 30)
+        .accessibilityHidden(true)
     }
 }
 
-// MARK: - Pieces
-
-private struct SandboxOutputHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// The status dot: orange, pulsing while the command runs (unless Reduce Motion is on); green when
-/// it succeeded; red when it failed; orange on time-out; grey when cancelled or interrupted.
 private struct StatusDot: View {
     let status: SandboxCommand.Status
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

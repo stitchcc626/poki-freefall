@@ -23,6 +23,11 @@ struct ConsoleRoom: View {
                             SandboxCommandCard(command: command, context: .console, showDetail: { showDetail(command) })
                         }
                     }
+                    Text("Commands are listed as plain descriptions; tap any description to open the command box with the raw command and output.")
+                        .font(.allo(.caption2))
+                        .foregroundStyle(Color(.secondaryLabel))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("console.footnote")
                 }
             }
             .padding(.horizontal, 16)
