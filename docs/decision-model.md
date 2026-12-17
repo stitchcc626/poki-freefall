@@ -33,5 +33,5 @@
 - 官方端点无鉴权探测：`POST https://opencode.ai/inference/go/systemone/v1/systemone` 返回 HTTP 401（可达）。
 - 宿主机 Swift 逻辑测试：`ENDPOINT_LOGIC_OK`（三类 Go Base 均得到官方 System One/OpenAI Decisions 端点；`suggestedFormat` 对 jev-1.14、gemini-decision-1 返回 systemOne，对 gpt-6.3-astra 返回 nil）。
 - FreefallKit 测试 `DecisionEndpointTests` 新增 root/v1/openai-v1 Base 与 suggestedFormat 用例。
-- 真机验证步骤：更新 build 15 → Settings › Models › Decisions 选择 OpenCode Go 的 `jev-1.14`（或第三方 Decisions 选 System One）→ 执行 iOS 自动化 → App 日志出现 `uses System One at https://opencode.ai/inference/go/systemone/v1/systemone`。
+- 构建：[build 15 BUILD SUCCEEDED] IPA 118,404,937 B SHA-256 `cde66085…df23`；GitHub 487086016 / Gitee 1470059；真机使用 OpenCode Go Key 验证步骤：更新 build 15 → Settings › Models › Decisions 选择 OpenCode Go 的 `jev-1.14`（或第三方 Decisions 选 System One）→ 执行 iOS 自动化 → App 日志出现 `uses System One at https://opencode.ai/inference/go/systemone/v1/systemone`。
 - 说明：真机端需要用户自己的 OpenCode Go Key；本机未保存该 Key，无法替用户发起计费决策请求。

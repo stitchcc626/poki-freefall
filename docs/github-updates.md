@@ -53,7 +53,7 @@
 - 官方资料（抓取于 2026-12-18）：OpenCode Go 文档 https://opencode.ai/docs/console/go/ 与 Console 模型文档 https://opencode.ai/docs/console/models/ 明确 Go Base 为 `https://opencode.ai/inference/go`，决策模型走 `https://opencode.ai/inference/go/systemone/v1/systemone`（OpenAI Decisions 为 `.../go/openai/v1/decisions`）；决策模型 ID `jev-1.14`、`gemini-decision-1`、`gpt-6-luna-decision`；问题类型 `noul`/`choice`/`score`。
 - 根因：Models › Decisions 的自定义供应商路径在 `AccountDecisions.decider(.custom, model:)` 固定使用 PromptDecider（Chat Completions），jev 被发到聊天端点后失败并回退主模型；独立第三方 Decisions 的格式缺省 chatCompletions；`DecisionEndpoint` 对 `/inference/go/v1` 推导错误；QuickFixes 决策模型仅用于自动化检查/修复卡点，设置为 Off 时本就不会调用。
 - 修复：`DecisionEndpoint` 统一 OpenCode 的 `/inference` 前缀推导（`/go`、`/go/v1`、`/go/openai/v1`、paygo `/inference`），新增 `suggestedFormat`；`AccountDecisions` 对 OpenCode jev/*-decision 自动构造 `SystemOneDecider`；`ThirdPartyModels.decider` 对 OpenCode 决策模型自动使用 SystemOne 并记录日志。决策优先/失败回退保持 QuickFixes 优先，失败/低置信/超时才回到主规划模型。
-- 验证：官方端点无鉴权探测 HTTP 401；宿主机 Swift 逻辑自测 `ENDPOINT_LOGIC_OK`；FreefallKit `DecisionEndpointTests` 新增用例；build 15 编译/打包/真机结果见下。
+- 验证：官方端点无鉴权探测 HTTP 401；宿主机 Swift 逻辑自测 `ENDPOINT_LOGIC_OK`；FreefallKit `DecisionEndpointTests` 新增用例；build 15 xcodebuild **BUILD SUCCEEDED**，IPA `Poki-external-3.0-15.ipa` 118,404,937 B，SHA-256 `cde6608527e99db314382d6ccb9cf5c80ffd1d2743d7fc3d60d934bdd5b9df23`，Info 3.0 (15)，ReleaseNotes 21 条；GitHub Release 487086016；Gitee Release 1470059（清理 app-3.0-beta.9 三附件后上传 part1/part2/SHA256SUMS）。真机需用户用 OpenCode Go Key 更新到 3.0 (15) 后确认。
 
 ## 验证记录（2026-12-18，3.0 build 12–14 — DSH 内嵌聊天 / 侧边栏 / 首页远端 DSH / 上传与工具折叠）
 
