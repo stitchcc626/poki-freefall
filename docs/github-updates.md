@@ -48,6 +48,14 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，3.0 build 12–14 — DSH 内嵌聊天 / 侧边栏 / 首页远端 DSH / 上传与工具折叠）
+
+- **build 12**（commit `8c0dc66`）：DSH 标签改为内嵌聊天（会话切换/新建、乐观发送与重试、停止、轮询、设置 sheet）；侧边栏分「远端 DSH」「本机记录」；ChatMode 新增 remoteDSH 并接入首页发送；消息气泡/TaskCard 排版修复。构建成功，IPA `Poki-external-3.0-12.ipa` 118,307,576 B，SHA-256 `513b416f…c99b4`；GitHub 486595283 / Gitee 1469437。真机用户确认基本正常，反馈大蓝色子代理通知与工具代码刷屏。
+- **插件 1.1.0 消息流过滤**：DSH `user/message` 按 `source.kind` 过滤合成消息（subagent-settled/runtime-context/team-message/todo-reminder/agent-message 等），只保留真人 `kind:'user'`；`dsh.session.get` 读 500 条并仅保留最近 12 条 tool-call / 8 条 tool-result。真实会话 probe：user 3 / assistant 97 / tool 20，SYNTHETIC_USER_LEAKS 0；ws-test 28→29 步。
+- **build 13**（commit `61ed9d6`）：DSH 聊天支持附件上传（PhotosPicker + fileImporter，照片压缩 JPEG、单文件 5MB/合计 7MB/最多 6 个）；插件 `dsh.message.send.files`：图片走 image 块，其他文件经 `ctx.fileUploads.uploadStream` 换 receiptId 后走 file 块；单帧上限 10MB。真实 DSH 上传链路测试：上传含暗号的 secret.txt，DSH 读取后回复 MANGO-7319（UPLOAD_CHAIN OK）。IPA `Poki-external-3.0-13.ipa` 118,378,651 B，SHA-256 `2515aeca…0a281`；GitHub 486734016 / Gitee 1469761。用户真机确认回形针菜单可用，但工具卡片仍刷屏。
+- **build 14**（commit `fda990c`）：DSH 聊天默认只显示用户与 DSH 回复，工具折叠为「已调用 N 个工具」胶囊，展开仅显示工具名首行；打包 IPA `Poki-external-3.0-14.ipa` 118,398,985 B，SHA-256 `545d0c767ec87866d2e46e2610513e0a1106d18ec73d24217efbc51a689122c8`，Info 3.0 (14)，ReleaseNotes 20 条；GitHub Release 486892315（资产完整）；Gitee 1469955（资产上传时 API SSL EOF，暂以 GitHub 为准）。真机用户确认：工具折叠和上传都正常，DSH 收到并回复。
+- **预览交付**：`ui-preview/` 含 4 个可交互 HTML（dsh-chat/sidebar/home-mode/home-chat）、index 画廊、4 张 AI 生成效果图（1024×1536，gpt-image-2.6-flare）与 NOTES/README；全部本地资源、无外链。
+
 ## 验证记录（2026-12-17，3.0 build 11 — DSH 底部标签页与页面改版）
 
 - 提交 `5c38ed8`；tag `app-3.0-beta.11`；IPA `Poki-external-3.0-11.ipa` 118,183,079 B，SHA-256 `c98d99ccaccdf34a24e63ada2733e95eda36e4043c585e183e2ce3dd8f479453`。

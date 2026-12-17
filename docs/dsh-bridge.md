@@ -100,4 +100,4 @@
 
 ### 7.4 build 14（工具折叠，2026-12-18）
 - 用户反馈回形针菜单可打开，但「暴露工具很多代码不好看不友好」。DSHBridgeView 将工具消息从默认对话流移出：默认只显示 user/assistant；所有工具折叠为一条「已调用 N 个工具」胶囊，点开仅显示最近工具的压缩名称（截断首行、去掉参数/代码主体），不展示 run_code 全文。
-- build 14 IPA 构建中；真机验证（上传 + 工具折叠）完成后续记。
+- build 14：xcodebuild BUILD SUCCEEDED；IPA `Poki-external-3.0-14.ipa` 118,398,985 B，SHA-256 `545d0c767ec87866d2e46e2610513e0a1106d18ec73d24217efbc51a689122c8`；Info 3.0 (14)，ReleaseNotes 20 条；GitHub Release 486892315（IPA+SHA 上传成功）；Gitee Release 1469955 创建成功，但附件上传时 Gitee API 网络不可达（SSL EOF），附件暂缺，以 GitHub 为准。真机验证：用户更新到 3.0 (14) 后确认工具折叠正常、回形针上传文件/图片正常，DSH 收到并回复（上传了 `photo-1797528841-1.jpg` 等）。

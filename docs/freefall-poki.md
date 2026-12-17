@@ -373,3 +373,10 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 页面改版：状态卡（在线/连接/设备/统计/连接按钮/可展开地址-端口-Token）、分段切换（DSH 会话/手机端会话）、卡片式会话列表（运行中优先、刷新/新建）、气泡式会话详情（用户/DSH/工具气泡、2 秒轮询、输入框、停止按钮）、本机会话卡片与切换；新增 14 个本地化键。
 - 验证：xcodebuild **BUILD SUCCEEDED**；IPA `Poki-external-3.0-11.ipa` 118,183,079 B，SHA-256 `c98d99cc…f479453`；Info 3.0 (11)；ReleaseNotes 17 条；用户真机更新到 3.0 (11) 确认底部 DSH 标签页显示正常且在线；`poki_app status` 返回 `appVersion: "3.0 (11)", appOnline: true`。
 - 发布：GitHub Beta 11（id 486414275）/Gitee Beta 11（id 1468870）；Gitee 本轮清理 `app-3.0-beta.5` 旧附件。
+
+## 27. DSH 内嵌聊天 / 侧边栏 / 首页远端 DSH（3.0 build 12）
+- DSH 标签改为内嵌聊天工作区；侧边栏分「远端 DSH」「本机记录」；ChatMode 新增 remoteDSH，首页模式菜单可选中并在发送时切到 DSH 标签走 `sendFromHome`；MessageBubble/TaskCard 排版与叠层修复。IPA 118,307,576 B SHA-256 513b416f…c99b4；GitHub 486595283 / Gitee 1469437。
+## 28. 合成消息过滤 + 附件上传（插件 1.1.0/1.1.1，build 13）
+- 插件按 source.kind 过滤 subagent-settled/runtime-context 等合成 user 消息，500 条读数窗口 + 工具截断，真实会话 probe user 3/assistant 97/tool 20、合成泄漏 0；`dsh.message.send.files` 支持图片块与 fileUploads.uploadStream receipt；iOS 加回形针菜单、照片/文件选择、附件条与限额；真实 DSH 上传 secret.txt 回复 MANGO-7319；ws-test 29 步。IPA 118,378,651 B SHA-256 2515aeca…0a281；GitHub 486734016 / Gitee 1469761。
+## 29. 工具调用折叠（3.0 build 14）
+- DSH 聊天默认只显示 user/assistant；工具折叠为「已调用 N 个工具」胶囊，展开仅显示工具名首行。IPA 118,398,985 B SHA-256 545d0c76…122c8；GitHub 486892315；真机用户确认工具折叠与上传都正常，DSH 收到并回复；Gitee 1469955 资产因 API SSL EOF 暂缺。
