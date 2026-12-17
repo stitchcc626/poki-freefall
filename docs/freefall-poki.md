@@ -311,3 +311,12 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 更新包缓存（`desktop/core/src/release.rs`）：`fetch_with` 为通过 SHA256SUMS 校验的 IPA 写 `<ipa>.sha256` 旁路文件；后续同 tag 的 fetch 若旁路与文件 SHA-256 一致，直接返回缓存（不联网取 SHA256SUMS、不重新下载）；下载/校验失败时删除旁路；新增单测 `verified_ipa_is_cached_for_version_switching_without_network`（release 测试 20 passed）。
 - 版本：`CURRENT_PROJECT_VERSION = 4`；产物 `output/Poki-external-3.0-4.ipa`（109,319,837 字节，SHA-256 `f884f87e19023df92967dade8b0adf97832bd559513e44ce921c4b4007679ae6`）；GitHub/Gitee `app-3.0-beta.4`。
 
+
+## 20. 启动闪退修复（3.0 build 5）
+
+- 崩溃报告：Poki 3.0 (3)、iPhone OS 27.2；`EXC_CRASH/SIGABRT`，主线程 `+[UIStoryboard storyboardWithName:bundle:]` ← `LaunchCurtain.makeUIView`，NSException → abort。
+- 根因：3.0 (3)/(4) 构建跳过 `assets`（`make-assets-linux.py`），而 `sync` 的 `rsync --delete` 删除了未入库的生成物 `Poki/LaunchScreen.storyboard`、`Poki/Assets.xcassets`、`PokiWidgets/Assets.xcassets`、`LaunchImages` → 包内缺 `LaunchScreen.storyboardc`、`Assets.car` 与启动图。
+- 修复：构建链改为 `sync → assets → stubcodex → xcodegen → xcodegen2 → build3`；3.0 (5) 包内含 `LaunchScreen.storyboardc`（Info.plist、UIViewController-launch.nib、launch-view-root.nib）、`Assets.car`（4,672,853 字节）、`LaunchBackdrop.png`、`LaunchBear@2x.png`、`LaunchWordmark@3x.png`、`LaunchWordmarkDark@3x.png`、Widget `Assets.car`（1,690,366 字节）。
+- 版本：`CURRENT_PROJECT_VERSION = 5`，产物 `output/Poki-external-3.0-5.ipa`（115,957,254 字节，SHA-256 `44c4133051ff90d50e666d8d1904f79a70db53a0392e4d20eeabfd11c83f7653`）；GitHub/Gitee `app-3.0-beta.5`。
+- 技能：`simbox-ios-build`、`poki-freefall-release` 的构建链补上 `assets` 步骤与本次教训。
+

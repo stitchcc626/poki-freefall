@@ -48,6 +48,20 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 5 — 启动闪退修复）
+
+### 3.0 build 5（补回构建漏掉的启动屏/资源目录；含 build 4 全部功能）
+- 崩溃报告（`Poki-2026-12-17-074057.ips`）：Poki 3.0 (3)、iPhone OS 27.2 (24B119)；`EXC_CRASH / SIGABRT`，ASI `abort() called`；主线程栈：`__pthread_kill → abort → __abort_message → demangling_terminate_handler → _objc_terminate → __cxa_throw → objc_exception_throw → +[UIStoryboard storyboardWithName:bundle:] → LaunchCurtain.makeUIView`；启动到崩溃约 0.31 秒。
+- 根因：3.0 (3)/(4) 构建只跑了 `sync` 没跑 `assets`。`make-assets-linux.py` 生成的 `Poki/LaunchScreen.storyboard`、`Poki/Assets.xcassets`、`PokiWidgets/Assets.xcassets`、`LaunchImages` 不在 git 里，`sync` 的 `rsync --delete` 把它们从 WSL 构建树删掉 → 包内缺 `LaunchScreen.storyboardc`、`Assets.car`、`LaunchBackdrop/Wordmark/Bear` 图（对照 3.0-2 包确认）→ `LaunchCurtain` 的 `UIStoryboard(name:"LaunchScreen")` 抛 NSException → SIGABRT。
+- 修复：构建链改为 `sync → assets → stubcodex → xcodegen → xcodegen2 → build3`；`assets` 输出 `launch version 9a690111f9`。3.0 (5) 包内已验证：`LaunchScreen.storyboardc/Info.plist`、`UIViewController-launch.nib`、`launch-view-root.nib`、`Assets.car`（4,672,853 字节）、`LaunchBackdrop.png`、`LaunchBear@2x.png`、`LaunchWordmark@3x.png`、`LaunchWordmarkDark@3x.png`、`PlugIns/PokiWidgets.appex/Assets.car`（1,690,366 字节）均在。
+- 代码推送：`main` = `00161f6`（`fix(build): restore generated launch screen and asset catalog; ship 3.0 build 5 ...`）；tag `app-3.0-beta.5` 指向 `00161f6`；GitHub 与 Gitee 均已推送 main 与 tag。
+- 构建：xcodebuild **BUILD SUCCEEDED**；IPA 主 App 与 Widget 均 3.0 (5)，无签名，主二进制 230,911,936 字节；`ReleaseNotes.json` 11 个版本，最新 `app-3.0-beta.5`；`alpine-rootfs.zip` 与 `libvdso.so.elf` 仍在包内。
+- GitHub Release：`app-3.0-beta.5`，prerelease；资产 `Poki-external-3.0-5.ipa`（115,957,254 字节）与 `SHA256SUMS`（90 字节）。
+- Gitee Release：`app-3.0-beta.5`，prerelease；资产 `part1`（60,000,000 字节）、`part2`（55,957,254 字节）、`SHA256SUMS`。
+- SHA-256（双源一致，匿名校验）：`44c4133051ff90d50e666d8d1904f79a70db53a0392e4d20eeabfd11c83f7653`。
+- 技能：`~/.dsh/skills/simbox-ios-build/SKILL.md` 与 `~/.dsh/skills/poki-freefall-release/SKILL.md` 的构建链补上 `assets` 步骤与本次教训。
+- 未实测项（无真机）：build 5 在真机上启动是否完全恢复（包内容已核对）、其余见前。
+
 ## 验证记录（2026-12-17，3.0 build 4 — 自定义供应商决策模型 + 更新包本地缓存）
 
 ### 3.0 build 4（Decisions 列出自定义供应商模型 + 已验证 IPA 缓存复用）
