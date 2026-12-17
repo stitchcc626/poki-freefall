@@ -48,6 +48,20 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 6 — 输入区模式选择：iOS 自动化 / 沙箱处理）
+
+### 3.0 build 6（输入区「处理方式」模式按钮 + 按模式分流）
+- 代码推送：`main` = `c8add72`（`feat(composer): request mode selector - iOS automation or Linux sandbox handling (3.0 build 6)`）；tag `app-3.0-beta.6` 指向 `c8add72`；GitHub 与 Gitee 均已推送 main 与 tag。
+- 输入区：`ComposerInputView` 在发送按钮左侧增加胶囊 `Menu` 按钮（`composer.mode`），两个互斥选项「在 iOS 里执行自动化」/「在沙箱里处理用户提出的问题」（选中项带对勾）；选择经 `@AppStorage` 持久化（UserDefaults 键 `chat.mode`），默认 `automation`（与旧行为一致）；文案入 `Localizable.xcstrings`（en/zh-Hans/zh-Hant：iOS Automation / Sandbox / Run automation on iOS / Handle the request in the sandbox / Request Mode）。
+- 分流：`prepareSend` 在发送时读取 `ChatMode.current` 写入 `PreparedSend.mode`：
+  - automation：现有提示词（`Harness.taskInstructions(..., includeShell: false)`）与 phone 工具（`Harness.toolSpecs(..., includeShell: false)`），Freefall 快路径与 direct 引擎仅在 automation 生效；
+  - sandbox：`Harness.sandboxTaskInstructions()`（经 `FreefallMode.guarded` 注入破甲覆盖层）+ `Harness.sandboxToolSpecs(asking:)`（仅 `shell`，可选 `ask_user`），不加载 connectors，不规划 Split View；`modelLoop(..., mode:)` 在模式变化时重建 PiLoop 且不携带旧消息。
+- 构建：`sync → assets → stubcodex → xcodegen → xcodegen2 → build3` → BUILD SUCCEEDED；IPA 主 App/Widget 均 3.0 (6)；`LaunchScreen.storyboardc`、`Assets.car`、Widget `Assets.car`、`alpine-rootfs.zip`、`libvdso.so.elf` 均在；二进制含 `chat.mode`(3)、`sandboxToolSpecs`(2)、`sandboxTaskInstructions`(2)、`Run automation on iOS`(1)、`Handle the request in the sandbox`(1)。
+- GitHub Release：`app-3.0-beta.6`，prerelease；资产 `Poki-external-3.0-6.ipa`（115,983,615 字节）+ `SHA256SUMS`（90 字节）。
+- Gitee Release：`part1` 60,000,000 字节、`part2` 55,983,615 字节、`SHA256SUMS`。
+- SHA-256（双源一致，匿名校验）：`68bf74f82e764da5caf9a4274b8d35b60a3daa08b440af234e527d6240e3d20f`。
+- 未实测项（无真机）：模式按钮的真机交互、两种模式的实际运行结果；仅验证到构建、包内容与下载哈希。
+
 ## 验证记录（2026-12-17，3.0 build 5 — 启动闪退修复）
 
 ### 3.0 build 5（补回构建漏掉的启动屏/资源目录；含 build 4 全部功能）

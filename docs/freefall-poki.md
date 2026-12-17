@@ -320,3 +320,12 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 版本：`CURRENT_PROJECT_VERSION = 5`，产物 `output/Poki-external-3.0-5.ipa`（115,957,254 字节，SHA-256 `44c4133051ff90d50e666d8d1904f79a70db53a0392e4d20eeabfd11c83f7653`）；GitHub/Gitee `app-3.0-beta.5`。
 - 技能：`simbox-ios-build`、`poki-freefall-release` 的构建链补上 `assets` 步骤与本次教训。
 
+
+## 21. 输入区模式选择（iOS 自动化 / 沙箱处理）（3.0 build 6）
+
+- `Poki/Chat/ChatMode.swift`：`ChatMode`（automation / sandbox），UserDefaults 键 `chat.mode`，默认 automation；短标题 `iOS Automation` / `Sandbox`，菜单标题 `Run automation on iOS` / `Handle the request in the sandbox`；本地化 en/zh-Hans/zh-Hant。
+- `ChatView.swift`（`ComposerInputView`）：发送按钮左侧的胶囊 `Menu`（`composer.mode`），两项互斥带对勾，`@AppStorage(ChatMode.key)` 持久化。
+- `ChatModel.swift`：`PreparedSend.mode`；automation 走现有 phone 提示词与工具（`includeShell: false`，Freefall 快路径与 direct 引擎仅 automation）；sandbox 走 `Harness.sandboxTaskInstructions()` 与 `Harness.sandboxToolSpecs(asking:)`（`shell` + 可选 `ask_user`），不加载 connectors、不规划 Split View；`modelLoop(..., mode:)` 模式变化时重建 PiLoop 并丢弃旧消息。
+- `Harness.swift`：`toolSpecs` / `taskInstructions` 新增 `includeShell`（默认 true；automation 传 false），`sandboxToolSpecs`、`sandboxTaskInstructions`（经 `FreefallMode.guarded` 注入破甲覆盖层）。
+- 版本：`CURRENT_PROJECT_VERSION = 6`；产物 `output/Poki-external-3.0-6.ipa`（115,983,615 字节，SHA-256 `68bf74f8…3d20f`）；GitHub/Gitee `app-3.0-beta.6`。
+
