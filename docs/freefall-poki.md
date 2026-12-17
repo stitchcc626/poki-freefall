@@ -349,3 +349,15 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 测试：`PokiTests/SandboxCommandExplanationTests.swift`（XCTest，10 个 test 方法，含 analyze/work/pip/常见动词/未知兜底/clip）；独立 Linux harness 39 断言 ALL_OK（编译真实 `SandboxCommand.swift` + `SandboxCommandExplanation.swift`；含英文与中文 `%@` 模板）；`swiftc -parse` 0 error（未运行 XCTest 宿主）。
 - 发版：3.0 build 8，IPA `Poki-external-3.0-8.ipa` 116,481,173 B，SHA-256 `3307f6ff15fc72961e71ab53e03acd609c5e0ae8d2ed0e24fc589dfd4f01890d`；GitHub `app-3.0-beta.8`（id 486171142）+ Gitee（id 1467965）；匿名校验两源 MATCH。Gitee 配额满（1 GB）：经用户确认删除 `app-3.0-beta.1` 旧附件（3 项，约 111.6 MB）并在其发行版正文注明转到 GitHub 下载；其余旧版未动。
 - 未实测（无真机）：真机动态字体/换行、触感反馈、命令框 sheet 布局滚动、徽标每秒刷新动画。
+
+## 24. build 9：权限能力、AI 自主决定、菜单扩展、技能插件、上下文与文件区 v2
+
+- iOS 能力最大化：新增 `Poki/Capabilities/`（`CapabilityCatalog/CapabilityProbes/CapabilityCenter/CapabilitiesView/CapabilityBackgroundProcessing`），15 项权限可审计与申请，8 项需 Apple profile 授权能力如实列出；`project-base.yml` 增加 `processing` 后台模式与 `.processing` 标识、`LSSupportsOpeningDocumentsInPlace`、9 条用途说明、50 个 `LSApplicationQueriesSchemes`；`PokiApp.init` 注册并调度 BGProcessingTask。
+- AI 自主决定：`ChatMode` 新增 `.auto`（`AI Decides`）；`ChatModel.executePreparedSend` 在 auto 下使用 `Harness.taskInstructions(includeShell: true)` + `Harness.autoModeInstructions`，`modelLoop` 提供手机工具 + `shell` + 插件工具；`ComposerInputView` 的 `ForEach(ChatMode.allCases)` 自动多出第三项。
+- 右上角菜单：`ChatHeaderBar` 新增打开沙盒终端、沙盒浏览器、对话文件管理、上下文管理、Token 用量、思考强度、技能与插件、设备能力、清空本次对话；`ChatView` 以 sheet 接入 `SandboxTerminalView`、`SandboxBrowserView`、`FilesRoom`、`ContextManagementView`、`TokenUsageView`、`SkillsPluginsView`、`CapabilitiesView` 与清空确认框。
+- 上下文与用量：`Poki/Chat/Context/`（`ChatTokenUsage`、`ChatContextEstimator`、`ChatContextSettings`、`ChatContextCompactor`、`ChatThinkingStrength+Pi`、三个视图）；`PiLoop` 记录 usage、按 `ChatThinkingStrength.current` 设置 thinking level、run 前自动压缩、`compactContext()` 手动压缩（保留 system 与最近轮次，成功后替换消息）。
+- 技能与插件：`Poki/Skills/`（SKILL.md YAML front matter 解析、安装/创建/启停/删除、按任务匹配注入）与 `Poki/Plugins/`（dsh 形态 package.json 兼容、JavaScriptCore `apply`/`tools.register`、`host.log/storage/notify`）；`Harness.taskInstructions` / `sandboxTaskInstructions` 注入技能与插件说明，`ChatModel.modelLoop` 追加 `PluginManager.shared.toolSpecs`，`performCall` 默认分支分发插件工具。
+- 文件区 v2：`FilesRoom` 重写为 iPhone Documents / 沙盒 `/var/poki/workspace` 双源、按类型筛选、完整读写改删与跨源复制；纯逻辑 harness 77/77 断言通过。
+- 更新下载进度：版本详情在原有进度条上明确显示 `Downloaded x / y MB · N%`（Rust 按整包上报，分片不重复计数）。
+- 验证：`xcodebuild` **BUILD SUCCEEDED**；Rust release tests 20/20；IPA `Poki-external-3.0-9.ipa` 117,754,244 B，SHA-256 `b8ac0a24566025cd32ca5d18146862ea02b7fb7a21c3d4388b8a6d64c1b63e51`；GitHub/Gitee Release `app-3.0-beta.9` 均已发布；GitHub 匿名完整下载 SHA-256 MATCH，Gitee 匿名 SHA256SUMS 一致且附件大小匹配（Gitee 全量匿名重下因限速约 60 KB/s 未在本轮完成）。
+- nanoMuse 精华评估：`docs/nanomuse-essence-evaluation.md`（本轮只有报告，未实施）。

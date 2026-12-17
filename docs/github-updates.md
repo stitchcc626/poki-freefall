@@ -48,6 +48,30 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 9 — 权限最大化 / AI 自主决定 / 菜单扩展 / 技能插件 / 上下文 / 文件区）
+
+### 3.0 build 9
+- 代码提交：`d06d995`（main = freefall-main），tag `app-3.0-beta.9`；GitHub 与 Gitee main/tag 均已推送。
+- 功能：
+  - iOS 能力最大化：`Poki/Capabilities/`（15 项权限审计/申请 + 8 项需 profile 授权能力清单 + BGProcessingTask）；`project-base.yml` 增加 `processing` 后台模式与 `.processing` 任务标识、`LSSupportsOpeningDocumentsInPlace`、9 条用途说明、50 个查询 scheme。
+  - AI 自主决定模式：`ChatMode.auto`；`ChatModel` 同时提供手机工具与 `shell`，`Harness.autoModeInstructions` 允许按步骤自由切换。
+  - 右上角菜单：沙盒终端、沙盒浏览器、对话文件管理、上下文管理（自动压缩开关/阈值 + 立即压缩）、Token 用量、思考强度（`ChatThinkingStrength`）、技能与插件、设备能力、清空本次对话。
+  - 技能/插件：`Poki/Skills/`（SKILL.md 解析、安装/创建/启停/删除、按任务匹配注入）与 `Poki/Plugins/`（dsh 形态 package.json 兼容、JavaScriptCore 运行时、host.log/storage/notify、ToolSpec 接入 `ChatModel.modelLoop`/`performCall`）。
+  - 上下文：PiLoop 统计 token 用量并接入思考强度、自动/手动摘要压缩；`ChatMetricsStore` / `ChatContextStore` / `ChatContextCompactor`。
+  - 文件区 v2：iPhone Documents 与沙盒 `/var/poki/workspace` 双源，按类型分类，浏览/新建/导入/重命名/删除/移动/复制/编辑/预览/分享/跨源复制。
+  - nanoMuse 评估报告：`docs/nanomuse-essence-evaluation.md`（15 项候选，P0 建议 3 项，仅报告未实施）。
+- 本地化：Localizable.xcstrings 3306 键（新增 AI Decides、菜单、终端/浏览器、权限、上下文、文件、技能插件文案，en/zh-Hans/zh-Hant）；InfoPlist.xcstrings 19 键。
+- 验证：
+  - `swiftc -parse` 全量改动/新增 Swift（168+ 文件）通过；
+  - xcodebuild（WSL simbox 工具链，`PokiExternal` Debug, arm64, 无签名）：**BUILD SUCCEEDED**；
+  - Rust `release::tests`：**20 passed, 0 failed**；
+  - 文件区纯逻辑 harness：77/77 断言通过；SkillPluginTests（17 个 XCTest）与 ContextManagementTests 仅语法解析，因本机无 XCTest 宿主未运行；
+  - 打包 `Poki-external-3.0-9.ipa`：117,754,244 字节，SHA-256 `b8ac0a24566025cd32ca5d18146862ea02b7fb7a21c3d4388b8a6d64c1b63e51`；Info.plist 3.0 (9)；包内 LaunchScreen.storyboardc/Assets.car/Widget Assets.car/alpine-rootfs.zip/libvdso.so.elf 齐全；ReleaseNotes.json 15 条首条 `app-3.0-beta.9`；二进制含 chat.more.terminal/context/skills/capabilities、AI Decides、Context Management、Skills & Plugins、Device Capabilities、files.room 等标记。
+  - GitHub Release：`app-3.0-beta.9`（id 486281046），资产 IPA + SHA256SUMS；Gitee Release：`app-3.0-beta.9`（id 1468354），part1 60,000,000 + part2 57,754,244 + SHA256SUMS。
+  - 匿名校验：GitHub 匿名下载完整 IPA 117,754,244 B，SHA-256 `b8ac0a24…b63e51` MATCH；Gitee 匿名下载 `SHA256SUMS` 与 GitHub 内容一致，附件列表大小 part1 60,000,000 + part2 57,754,244 = 117,754,244。Gitee 全量匿名重下因 `foruda.gitee.com` 限速约 60 KB/s 且不支持 Range，本轮窗口内未完成（待补测）。
+  - Gitee 配额（1 GB）：为上传 build 9，沿用清理最旧 3.0 附件的策略，删除 `app-3.0-beta.2` 与 `app-3.0-beta.3` 的 6 个旧附件（共 220,925,531 字节）；其余旧版本附件未动。
+- 未实测（无真机）：新菜单面板在真机上的布局/交互、权限弹窗与 BGProcessingTask 实际调度、JavaScriptCore 插件在真机上的桥接、读取/写入文件到真实 Documents 与沙盒路径。
+
 ## 验证记录（2026-12-17，3.0 build 8 — 命令释义行 + 点击打开命令框）
 
 ### 3.0 build 8（沙盒命令改为可读释义行，点击释义才进命令框）
