@@ -11613,12 +11613,6 @@
     },
     "Connect": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -11628,7 +11622,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "連接"
+            "value": "連線"
           }
         }
       }
@@ -22120,13 +22114,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "进行中"
+            "value": "在线"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "進行中"
+            "value": "線上"
           }
         }
       }
@@ -36358,12 +36352,6 @@
     },
     "Refresh": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -37776,7 +37764,6 @@
       }
     },
     "Running": {
-      "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -48712,18 +48699,17 @@
       }
     },
     "Token": {
-      "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "令牌"
+            "value": "Token"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "權杖"
+            "value": "Token"
           }
         }
       }
@@ -53437,12 +53423,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "你"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You"
           }
         },
         "zh-Hant": {
@@ -61405,6 +61385,438 @@
           "stringUnit": {
             "state": "translated",
             "value": "index.js"
+          }
+        }
+      }
+    },
+    "DSH Bridge": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 互联"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 互聯"
+          }
+        }
+      }
+    },
+    "DSH offline": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 离线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 離線"
+          }
+        }
+      }
+    },
+    "Connecting to DSH…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接 DSH…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在連線 DSH…"
+          }
+        }
+      }
+    },
+    "DSH online": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 在线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 線上"
+          }
+        }
+      }
+    },
+    "DSH address": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 地址"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 位址"
+          }
+        }
+      }
+    },
+    "Port": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接埠"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中斷連線"
+          }
+        }
+      }
+    },
+    "Run the poki-dsh-bridge plugin on the computer, open DSH Bridge in the More menu on both sides, and fill in the address, port and token. The app connects out to DSH over the local network.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上运行 poki-dsh-bridge 插件，并在手机右上角菜单打开「DSH 互联」，填写地址、端口与 Token；App 通过局域网主动连接 DSH。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在電腦上執行 poki-dsh-bridge 外掛，並在手機右上角選單開啟「DSH 互聯」，填入位址、連接埠與 Token；App 透過區域網路主動連線 DSH。"
+          }
+        }
+      }
+    },
+    "DSH sessions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑端 DSH 会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦端 DSH 對話"
+          }
+        }
+      }
+    },
+    "Refresh DSH sessions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新 DSH 会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理 DSH 對話"
+          }
+        }
+      }
+    },
+    "New DSH session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建 DSH 会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增 DSH 對話"
+          }
+        }
+      }
+    },
+    "Connect to DSH to see its sessions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 DSH 后即可查看它的会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線 DSH 後即可查看它的對話。"
+          }
+        }
+      }
+    },
+    "No DSH sessions yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有 DSH 会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有 DSH 對話。"
+          }
+        }
+      }
+    },
+    "DSH sessions on this iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 iPhone 上的 Poki 会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這台 iPhone 上的 Poki 對話"
+          }
+        }
+      }
+    },
+    "Poki sessions on this iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 iPhone 上的 Poki 会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這台 iPhone 上的 Poki 對話"
+          }
+        }
+      }
+    },
+    "DSH can list, read, send messages to, stop and switch these sessions with its poki_app tool while this app is online.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 App 在线时，DSH 可通过 poki_app 工具列出、读取、发消息、停止并切换这些会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 App 線上時，DSH 可透過 poki_app 工具列出、讀取、傳送訊息、停止並切換這些對話。"
+          }
+        }
+      }
+    },
+    "Open a session to read its messages, send a new message, or stop its running task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开会话即可读取消息、发送新消息或停止正在运行的任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟對話即可讀取訊息、傳送新訊息或停止正在執行的工作。"
+          }
+        }
+      }
+    },
+    "Current": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前"
+          }
+        }
+      }
+    },
+    "Error": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錯誤"
+          }
+        }
+      }
+    },
+    "Fill in the DSH address, port and token first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先填写 DSH 地址、端口和 Token。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先填入 DSH 位址、連接埠與 Token。"
+          }
+        }
+      }
+    },
+    "DSH is not connected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 未连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 未連線。"
+          }
+        }
+      }
+    },
+    "DSH did not answer %@ in time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 未及时响应 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 未及時回應 %@。"
+          }
+        }
+      }
+    },
+    "The Poki chat is not available yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 对话尚未就绪。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 對話尚未就緒。"
+          }
+        }
+      }
+    },
+    "Stop task": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止工作"
+          }
+        }
+      }
+    },
+    "This session has no text messages yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个会话还没有文本消息。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個對話還沒有文字訊息。"
+          }
+        }
+      }
+    },
+    "DSH did not answer in time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 未及时响应。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 未及時回應。"
+          }
+        }
+      }
+    },
+    "Run the poki-dsh-bridge plugin on the computer and fill in the pairing address, port and token.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上运行 poki-dsh-bridge 插件，并填写配对地址、端口与 Token。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在電腦上執行 poki-dsh-bridge 外掛，並填入配對位址、連接埠與 Token。"
           }
         }
       }

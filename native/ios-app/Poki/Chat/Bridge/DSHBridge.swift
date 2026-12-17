@@ -1,0 +1,554 @@
+import Foundation
+import Observation
+import UIKit
+
+/// LAN WebSocket bridge from Poki on the iPhone to a running DSH host with the poki-dsh-bridge
+/// plugin. The DSH plugin listens; this client connects with a host, port and token, keeps the
+/// connection alive with heartbeats, and serves both directions: the phone can list/read/control
+/// DSH sessions, and DSH can list/read/send/stop/switch modes on this app through the same socket.
+@MainActor
+@Observable
+final class DSHBridge {
+    static let shared = DSHBridge()
+
+    enum ConnectionStatus: String, Sendable {
+        case offline, connecting, online
+    }
+
+    struct DSHSessionInfo: Identifiable, Equatable, Sendable {
+        let id: String
+        var title: String
+        var updatedAt: Date?
+        var running: Bool
+        var cwd: String?
+    }
+
+    struct DSHMessage: Identifiable, Equatable, Sendable {
+        let id: String
+        var role: String
+        var text: String
+        var time: Date?
+        var kind: String?
+    }
+
+    struct DSHSessionDetail: Identifiable, Equatable, Sendable {
+        let id: String
+        var title: String
+        var updatedAt: Date?
+        var running: Bool
+        var messages: [DSHMessage]
+    }
+
+    struct LocalSessionInfo: Identifiable, Equatable, Sendable {
+        let id: String
+        var title: String
+        var updatedAt: Date?
+        var kind: String
+        var live: Bool
+        var current: Bool
+    }
+
+    enum BridgeError: LocalizedError {
+        case notConfigured
+        case offline
+        case timedOut(String)
+        case server(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .notConfigured: return AppLocalization.text(LocalizedStringResource("Fill in the DSH address, port and token first."))
+            case .offline: return AppLocalization.text(LocalizedStringResource("DSH is not connected."))
+            case .timedOut(let method): return AppLocalization.text(LocalizedStringResource("DSH did not answer \(method) in time."))
+            case .server(let message): return message
+            }
+        }
+    }
+
+    // MARK: Settings (persisted like the other chat choices)
+
+    static let hostKey = "dsh.bridge.host"
+    static let portKey = "dsh.bridge.port"
+    static let tokenKey = "dsh.bridge.token"
+
+    var host: String {
+        didSet { UserDefaults.standard.set(host, forKey: Self.hostKey) }
+    }
+    var port: String {
+        didSet { UserDefaults.standard.set(port, forKey: Self.portKey) }
+    }
+    var token: String {
+        didSet { UserDefaults.standard.set(token, forKey: Self.tokenKey) }
+    }
+
+    // MARK: Observable state
+
+    private(set) var status: ConnectionStatus = .offline
+    private(set) var lastError: String?
+    private(set) var dshVersion = ""
+    private(set) var dshSessions: [DSHSessionInfo] = []
+    private(set) var localSessions: [LocalSessionInfo] = []
+    private(set) var lastSeen: Date?
+    private(set) var isRefreshing = false
+    private(set) var isSending = false
+
+    var dshOnline: Bool { status == .online }
+    var deviceName: String { UIDevice.current.name }
+    var appVersion: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+
+    @ObservationIgnored private weak var chat: ChatModel?
+    @ObservationIgnored private var socket: URLSessionWebSocketTask?
+    @ObservationIgnored private var receiveTask: Task<Void, Never>?
+    @ObservationIgnored private var heartbeatTask: Task<Void, Never>?
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var pending: [String: CheckedContinuation<[String: Any], Error>] = [:]
+    @ObservationIgnored private var wantsConnection = false
+    @ObservationIgnored private var lastPongAt: Date?
+
+    private init() {
+        let defaults = UserDefaults.standard
+        host = defaults.string(forKey: Self.hostKey) ?? ""
+        port = defaults.string(forKey: Self.portKey) ?? "48765"
+        token = defaults.string(forKey: Self.tokenKey) ?? ""
+    }
+
+    /// Called by the bridge UI so incoming DSH requests can act on the live chat.
+    func bind(chat: ChatModel) {
+        self.chat = chat
+    }
+
+    // MARK: Endpoint
+
+    func endpointURL() -> URL? {
+        let rawHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawHost.isEmpty, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let portText = port.trimmingCharacters(in: .whitespacesAndNewlines)
+        let portNumber = portText.isEmpty ? "48765" : portText
+        let source: String
+        if rawHost.contains("://") {
+            source = rawHost
+        } else if rawHost.contains(":") {
+            source = "ws://" + rawHost
+        } else {
+            source = "ws://" + rawHost + ":" + portNumber
+        }
+        guard var components = URLComponents(string: source) else { return nil }
+        if components.scheme == "http" { components.scheme = "ws" }
+        if components.scheme == "https" { components.scheme = "wss" }
+        if components.path.isEmpty || components.path == "/" { components.path = "/ws" }
+        var items = components.queryItems ?? []
+        if !items.contains(where: { $0.name == "token" }) {
+            items.append(URLQueryItem(name: "token", value: token.trimmingCharacters(in: .whitespacesAndNewlines)))
+        }
+        components.queryItems = items
+        return components.url
+    }
+
+    // MARK: Connect lifecycle
+
+    func connect(chat: ChatModel) {
+        self.chat = chat
+        guard let url = endpointURL() else {
+            lastError = BridgeError.notConfigured.localizedDescription
+            return
+        }
+        disconnect(reconnect: false)
+        wantsConnection = true
+        status = .connecting
+        lastError = nil
+        let task = URLSession.shared.webSocketTask(with: url)
+        socket = task
+        task.resume()
+        receiveLoop(task)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let payload = try await self.request("hello", ["deviceName": self.deviceName, "appVersion": self.appVersion])
+                guard self.socket === task else { return }
+                self.status = .online
+                self.lastError = nil
+                self.lastPongAt = Date()
+                self.lastSeen = Date()
+                self.dshVersion = (payload["dshVersion"] as? String) ?? ""
+                self.startHeartbeat()
+                await self.refreshSessions()
+            } catch {
+                guard self.socket === task else { return }
+                self.failConnection(error)
+            }
+        }
+    }
+
+    /// Stop the connection; automatic reconnect stops too.
+    func disconnect() {
+        disconnect(reconnect: false)
+    }
+
+    private func disconnect(reconnect: Bool) {
+        if !reconnect { wantsConnection = false }
+        receiveTask?.cancel(); receiveTask = nil
+        heartbeatTask?.cancel(); heartbeatTask = nil
+        reconnectTask?.cancel(); reconnectTask = nil
+        socket?.cancel(with: .goingAway, reason: nil)
+        socket = nil
+        failPending(BridgeError.offline)
+        status = .offline
+    }
+
+    private func failConnection(_ error: Error) {
+        lastError = error.localizedDescription
+        status = .offline
+        socket?.cancel(with: .goingAway, reason: nil)
+        socket = nil
+        failPending(error)
+        scheduleReconnect()
+    }
+
+    private func scheduleReconnect() {
+        guard wantsConnection else { return }
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self, !Task.isCancelled, self.wantsConnection, let chat = self.chat else { return }
+            self.connect(chat: chat)
+        }
+    }
+
+    private func startHeartbeat() {
+        heartbeatTask?.cancel()
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                do {
+                    _ = try await self.request("ping", [:])
+                    self.lastPongAt = Date()
+                    self.lastSeen = Date()
+                    if self.status != .online { self.status = .online }
+                } catch {
+                    if self.status == .online { self.failConnection(error) }
+                }
+            }
+        }
+    }
+
+    private func receiveLoop(_ task: URLSessionWebSocketTask) {
+        receiveTask?.cancel()
+        receiveTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    let message = try await task.receive()
+                    guard let self, self.socket === task else { return }
+                    self.handle(message)
+                } catch {
+                    guard let self, self.socket === task else { return }
+                    self.failConnection(error)
+                    return
+                }
+            }
+        }
+    }
+
+    // MARK: Frames
+
+    private func sendRaw(_ object: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: object),
+              let text = String(data: data, encoding: .utf8) else { return }
+        socket?.send(.string(text)) { _ in }
+    }
+
+    private func failPending(_ error: Error) {
+        let waiters = pending
+        pending.removeAll()
+        for (_, continuation) in waiters {
+            continuation.resume(throwing: error)
+        }
+    }
+
+    /// One request to the DSH plugin. Every request has its own id; the response resumes the waiter.
+    func request(_ method: String, _ payload: [String: Any] = [:]) async throws -> [String: Any] {
+        guard socket != nil else { throw BridgeError.offline }
+        let id = "app-" + UUID().uuidString
+        let envelope: [String: Any] = ["v": 1, "type": "request", "id": id, "method": method, "payload": payload]
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[String: Any], Error>) in
+            pending[id] = continuation
+            sendRaw(envelope)
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard let self, let waiter = self.pending.removeValue(forKey: id) else { return }
+                waiter.resume(throwing: BridgeError.timedOut(method))
+            }
+        }
+    }
+
+    private func handle(_ message: URLSessionWebSocketTask.Message) {
+        let data: Data?
+        switch message {
+        case .string(let text): data = text.data(using: .utf8)
+        case .data(let bytes): data = bytes
+        @unknown default: data = nil
+        }
+        guard let data,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let type = object["type"] as? String else { return }
+        switch type {
+        case "response": handleResponse(object)
+        case "request": handleServerRequest(object)
+        case "event": handleEvent(object)
+        default: break
+        }
+    }
+
+    private func handleResponse(_ object: [String: Any]) {
+        guard let replyTo = object["replyTo"] as? String, let continuation = pending.removeValue(forKey: replyTo) else { return }
+        let ok = (object["ok"] as? Bool) ?? false
+        if ok {
+            continuation.resume(returning: (object["payload"] as? [String: Any]) ?? [:])
+        } else {
+            let message = ((object["error"] as? [String: Any])?["message"] as? String) ?? "DSH error"
+            continuation.resume(throwing: BridgeError.server(message))
+        }
+    }
+
+    private func handleEvent(_ object: [String: Any]) {
+        lastSeen = Date()
+        if let event = object["event"] as? String, event == "bridge.presence" {
+            let payload = object["payload"] as? [String: Any] ?? [:]
+            if (payload["appOnline"] as? Bool) == true { lastSeen = Date() }
+        }
+    }
+
+    private func sendResponse(_ id: String, ok: Bool, payload: [String: Any] = [:], error: String? = nil) {
+        var object: [String: Any] = ["v": 1, "type": "response", "replyTo": id, "ok": ok]
+        if ok { object["payload"] = payload }
+        else { object["error"] = ["code": "internal", "message": error ?? "error"] }
+        sendRaw(object)
+    }
+
+    // MARK: Server to App requests
+
+    private func handleServerRequest(_ object: [String: Any]) {
+        guard let id = object["id"] as? String, let method = object["method"] as? String else { return }
+        let payload = (object["payload"] as? [String: Any]) ?? [:]
+        let response = handleAppRequest(method: method, payload: payload)
+        sendResponse(id, ok: response.ok, payload: response.payload, error: response.error)
+    }
+
+    private func handleAppRequest(method: String, payload: [String: Any]) -> (ok: Bool, payload: [String: Any], error: String?) {
+        guard let chat else { return (false, [:], AppLocalization.text(LocalizedStringResource("The Poki chat is not available yet."))) }
+        switch method {
+        case "app.ping":
+            return (true, ["time": Self.millis(Date())], nil)
+        case "app.status":
+            return (true, [
+                "online": true,
+                "mode": ChatMode.current.rawValue,
+                "running": chat.running,
+                "sessionId": chat.sessionID,
+                "appVersion": appVersion,
+                "deviceName": deviceName,
+            ], nil)
+        case "app.sessions.list":
+            let sessions = SessionStore.shared.ordered.prefix(200).map { session -> [String: Any] in
+                [
+                    "id": session.id,
+                    "title": session.name,
+                    "updatedAt": Self.millis(session.updated),
+                    "kind": session.kind.rawValue,
+                    "live": session.live,
+                    "current": session.id == chat.sessionID,
+                    "running": session.id == chat.sessionID && chat.running,
+                ]
+            }
+            return (true, ["sessions": Array(sessions)], nil)
+        case "app.session.get":
+            guard let sessionID = payload["sessionId"] as? String, !sessionID.isEmpty else {
+                return (false, [:], "sessionId is required")
+            }
+            let live = sessionID == chat.sessionID
+            let saved = SessionStore.shared.session(sessionID)
+            guard live || saved != nil else { return (false, [:], "session not found: \(sessionID)") }
+            let entries = live ? chat.entries : (saved?.entries ?? [])
+            let messages = Self.messages(from: entries)
+            let title = live ? chat.sessionID : (saved?.name ?? "Session")
+            let updated = (live ? Date() : saved?.updated) ?? Date()
+            return (true, ["session": [
+                "id": sessionID,
+                "title": title,
+                "updatedAt": Self.millis(updated),
+                "kind": saved?.kind.rawValue ?? "poki",
+                "messages": messages,
+            ]], nil)
+        case "app.message.send":
+            guard let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                return (false, [:], "text is required")
+            }
+            if let sessionID = payload["sessionId"] as? String, !sessionID.isEmpty, sessionID != chat.sessionID {
+                guard !chat.running else { return (false, [:], "Poki is already running a task.") }
+                guard let saved = SessionStore.shared.session(sessionID) else { return (false, [:], "session not found: \(sessionID)") }
+                chat.restore(saved)
+            }
+            guard !chat.running else { return (false, [:], "Poki is already running a task.") }
+            chat.send(text, attachments: [])
+            return (true, ["accepted": true, "sessionId": chat.sessionID], nil)
+        case "app.task.stop":
+            chat.stop()
+            return (true, ["accepted": true], nil)
+        case "app.mode.set":
+            guard let raw = payload["mode"] as? String, let mode = ChatMode(rawValue: raw) else {
+                return (false, [:], "mode must be automation, sandbox or auto")
+            }
+            ChatMode.current = mode
+            return (true, ["mode": mode.rawValue], nil)
+        case "app.mode.get":
+            return (true, ["mode": ChatMode.current.rawValue], nil)
+        default:
+            return (false, [:], "unknown method: \(method)")
+        }
+    }
+
+    // MARK: Phone-side methods (DSH sessions)
+
+    func refreshSessions() async {
+        guard dshOnline else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            let payload = try await request("dsh.sessions.list")
+            let raw = (payload["sessions"] as? [[String: Any]]) ?? []
+            dshSessions = raw.compactMap { item in
+                guard let id = item["id"] as? String else { return nil }
+                return DSHSessionInfo(
+                    id: id,
+                    title: (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id,
+                    updatedAt: Self.date(fromMillis: item["updatedAt"]),
+                    running: (item["running"] as? Bool) ?? false,
+                    cwd: item["cwd"] as? String
+                )
+            }
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func fetchSession(_ id: String, maxMessages: Int = 120) async -> DSHSessionDetail? {
+        do {
+            let payload = try await request("dsh.session.get", ["sessionId": id, "maxMessages": maxMessages])
+            guard let session = payload["session"] as? [String: Any] else { return nil }
+            let messages = (session["messages"] as? [[String: Any]] ?? []).enumerated().compactMap { index, item -> DSHMessage? in
+                guard let text = item["text"] as? String else { return nil }
+                return DSHMessage(
+                    id: "\(index)-\(item["seq"] ?? index)",
+                    role: (item["role"] as? String) ?? "assistant",
+                    text: text,
+                    time: Self.date(fromMillis: item["time"]),
+                    kind: item["kind"] as? String
+                )
+            }
+            return DSHSessionDetail(
+                id: (session["id"] as? String) ?? id,
+                title: (session["title"] as? String) ?? id,
+                updatedAt: Self.date(fromMillis: session["updatedAt"]),
+                running: (session["running"] as? Bool) ?? false,
+                messages: messages
+            )
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func sendToDsh(_ text: String, sessionId: String?) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, dshOnline else { return false }
+        isSending = true
+        defer { isSending = false }
+        var payload: [String: Any] = ["text": trimmed, "mode": "queue"]
+        if let sessionId, !sessionId.isEmpty { payload["sessionId"] = sessionId }
+        do {
+            _ = try await request("dsh.message.send", payload)
+            lastError = nil
+            await refreshSessions()
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    func newDshSession() async -> String? {
+        do {
+            let payload = try await request("dsh.session.new")
+            await refreshSessions()
+            return payload["sessionId"] as? String
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func stopDshTask(sessionId: String) async {
+        do {
+            _ = try await request("dsh.task.stop", ["sessionId": sessionId])
+            await refreshSessions()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func refreshLocalSessions() {
+        guard let chat else { return }
+        localSessions = SessionStore.shared.ordered.prefix(200).map { session in
+            LocalSessionInfo(id: session.id, title: session.name, updatedAt: session.updated,
+                             kind: session.kind.rawValue, live: session.live, current: session.id == chat.sessionID)
+        }
+    }
+
+    func openLocalSession(_ id: String) {
+        guard let chat, let saved = SessionStore.shared.session(id), !chat.running else { return }
+        chat.restore(saved)
+        refreshLocalSessions()
+    }
+
+    // MARK: Message extraction
+
+    private static func messages(from entries: [ChatEntry]) -> [[String: Any]] {
+        var result: [[String: Any]] = []
+        for entry in entries {
+            guard let (role, text) = roleAndText(entry.kind) else { continue }
+            let body = String(text.prefix(8000))
+            result.append([
+                "seq": result.count,
+                "role": role,
+                "text": body,
+                "time": millis(entry.at),
+                "kind": "chat",
+            ])
+        }
+        if result.count > 300 { result = Array(result.suffix(300)) }
+        return result
+    }
+
+    private static func roleAndText(_ kind: ChatEntry.Kind) -> (String, String)? {
+        switch kind {
+        case .you(let text, _): return ("user", text)
+        case .poki(let text): return ("assistant", text)
+        case .answer(let text): return ("user", text)
+        case .question(let question): return ("assistant", question.text)
+        case .request(let text, _): return ("user", text)
+        case .step(let text, _): return ("tool", text)
+        case .sandbox(let command): return ("tool", command.command)
+        default: return nil
+        }
+    }
+
+    private static func millis(_ date: Date) -> Double { date.timeIntervalSince1970 * 1000 }
+    private static func date(fromMillis value: Any?) -> Date? {
+        if let number = value as? NSNumber { return Date(timeIntervalSince1970: number.doubleValue / 1000) }
+        return nil
+    }
+}

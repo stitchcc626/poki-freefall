@@ -84,6 +84,7 @@ struct ChatView: View {
     @State private var tokenUsageShown = false
     @State private var skillsSheetShown = false
     @State private var capabilitiesSheetShown = false
+    @State private var dshBridgeShown = false
     @State private var thinkingStrength = ChatThinkingStrength.current
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -214,6 +215,7 @@ struct ChatView: View {
                               openTokenUsage: { tokenUsageShown = true },
                               openSkills: { skillsSheetShown = true },
                               openCapabilities: { capabilitiesSheetShown = true },
+                              openDSHBridge: { dshBridgeShown = true },
                               clearConversation: { clearConversationShown = true },
                               thinking: thinkingStrength,
                               setThinking: { level in
@@ -358,6 +360,10 @@ struct ChatView: View {
                     }
             }
             .presentationDetents([.large])
+        }
+        .sheet(isPresented: $dshBridgeShown) {
+            DSHBridgeView()
+                .presentationDetents([.large])
         }
         .confirmationDialog("Clear This Conversation?", isPresented: $clearConversationShown, titleVisibility: .visible) {
             Button("Clear Conversation", role: .destructive) { chat.newConversation() }

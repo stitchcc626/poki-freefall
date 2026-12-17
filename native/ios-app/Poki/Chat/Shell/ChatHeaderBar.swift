@@ -28,6 +28,7 @@ struct ChatHeaderBar: View {
     var openTokenUsage: () -> Void = {}
     var openSkills: () -> Void = {}
     var openCapabilities: () -> Void = {}
+    var openDSHBridge: () -> Void = {}
     var clearConversation: () -> Void = {}
     var thinking: ChatThinkingStrength = .current
     var setThinking: (ChatThinkingStrength) -> Void = { _ in }
@@ -107,6 +108,10 @@ struct ChatHeaderBar: View {
                         Label("Device Capabilities", systemImage: "lock.shield")
                     }
                     .accessibilityIdentifier("chat.more.capabilities")
+                    Button { openDSHBridge() } label: {
+                        Label("DSH Bridge", systemImage: "personalhotspot")
+                    }
+                    .accessibilityIdentifier("chat.more.dshbridge")
                     Divider()
                     Button(role: .destructive) {
                         clearConversation()
