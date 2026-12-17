@@ -2,7 +2,7 @@ import Foundation
 
 /// The rooms of the main shell, in the order the bottom bar shows them.
 enum ChatShellTab: String, CaseIterable, Identifiable {
-    case chat, console, files
+    case chat, console, files, dsh
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum ChatShellTab: String, CaseIterable, Identifiable {
         case .chat: AppLocalization.text(LocalizedStringResource("Chat"))
         case .console: AppLocalization.text(LocalizedStringResource("Console"))
         case .files: AppLocalization.text(LocalizedStringResource("Files"))
+        case .dsh: AppLocalization.text(LocalizedStringResource("DSH"))
         }
     }
 
@@ -21,6 +22,7 @@ enum ChatShellTab: String, CaseIterable, Identifiable {
         case .chat: "bubble.left"
         case .console: "terminal"
         case .files: "folder"
+        case .dsh: "personalhotspot"
         }
     }
 
@@ -30,6 +32,7 @@ enum ChatShellTab: String, CaseIterable, Identifiable {
         case .chat: "bubble.left.fill"
         case .console: "terminal.fill"
         case .files: "folder.fill"
+        case .dsh: "personalhotspot"
         }
     }
 }

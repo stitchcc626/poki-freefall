@@ -19004,7 +19004,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "空閒"
+            "value": "閒置"
           }
         }
       }
@@ -61817,6 +61817,230 @@
           "stringUnit": {
             "state": "translated",
             "value": "在電腦上執行 poki-dsh-bridge 外掛，並填入配對位址、連接埠與 Token。"
+          }
+        }
+      }
+    },
+    "Your iPhone and DeepSeek Harness on this computer, connected both ways.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 iPhone 与这台电脑上的 DeepSeek Harness，双向互联。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 iPhone 與這台電腦上的 DeepSeek Harness，雙向互聯。"
+          }
+        }
+      }
+    },
+    "Connection Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線設定"
+          }
+        }
+      }
+    },
+    "Trying the address, port and token below.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用下方地址、端口与 Token 连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用下方位址、連接埠與 Token 連線。"
+          }
+        }
+      }
+    },
+    "Fill in the address, port and token, then connect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写地址、端口与 Token 后连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填入位址、連接埠與 Token 後連線。"
+          }
+        }
+      }
+    },
+    "Phone sessions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机端会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手機端對話"
+          }
+        }
+      }
+    },
+    "Clients": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用戶端"
+          }
+        }
+      }
+    },
+    "https://… or 192.168.0.200": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://… 或 192.168.0.200"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://… 或 192.168.0.200"
+          }
+        }
+      }
+    },
+    "Run the poki-dsh-bridge plugin on the computer, then enter its address, port and token. The app connects out to DSH over the local network or a tunnel.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上运行 poki-dsh-bridge 插件，然后填写地址、端口和 Token。App 通过局域网或隧道主动连接 DSH。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在電腦上執行 poki-dsh-bridge 外掛，然後填入位址、連接埠與 Token。App 透過區域網路或通道主動連線 DSH。"
+          }
+        }
+      }
+    },
+    "No phone sessions yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有手机端会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有手機端對話。"
+          }
+        }
+      }
+    },
+    "Start a chat on Poki and it will appear here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Poki 里开始一段对话，就会显示在这里。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Poki 裡開始一段對話，就會顯示在這裡。"
+          }
+        }
+      }
+    },
+    "Tap + to start a new DSH conversation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点 + 新建一个 DSH 会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點 + 新增一個 DSH 對話。"
+          }
+        }
+      }
+    },
+    "DSH is running a task…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 正在运行任务…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSH 正在執行工作…"
+          }
+        }
+      }
+    },
+    "Message DSH…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给 DSH 发消息…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳訊息給 DSH…"
+          }
+        }
+      }
+    },
+    "While this app is online, DSH can list, read, send messages to, stop and switch these sessions with its poki_app tool.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 App 在线时，DSH 可通过 poki_app 工具列出、读取、发消息、停止并切换这些会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 App 線上時，DSH 可透過 poki_app 工具列出、讀取、傳送訊息、停止並切換這些對話。"
           }
         }
       }

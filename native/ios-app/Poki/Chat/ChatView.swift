@@ -84,7 +84,6 @@ struct ChatView: View {
     @State private var tokenUsageShown = false
     @State private var skillsSheetShown = false
     @State private var capabilitiesSheetShown = false
-    @State private var dshBridgeShown = false
     @State private var thinkingStrength = ChatThinkingStrength.current
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -194,6 +193,8 @@ struct ChatView: View {
                         ConsoleRoom(commands: sandboxCommands, sessionTitle: nil, showDetail: { sandboxDetail = $0 })
                     case .files:
                         FilesRoom(sessionID: chat.sessionID)
+                    case .dsh:
+                        DSHBridgeView(embedded: true)
                     case .chat:
                         EmptyView()
                     }
@@ -215,7 +216,7 @@ struct ChatView: View {
                               openTokenUsage: { tokenUsageShown = true },
                               openSkills: { skillsSheetShown = true },
                               openCapabilities: { capabilitiesSheetShown = true },
-                              openDSHBridge: { dshBridgeShown = true },
+                              openDSHBridge: { shellTab = .dsh },
                               clearConversation: { clearConversationShown = true },
                               thinking: thinkingStrength,
                               setThinking: { level in
@@ -279,7 +280,7 @@ struct ChatView: View {
             if tab != .chat { writing = false; adding = false }
         }
         .onChange(of: chat.sessionID) { _, _ in
-            shellTab = .chat
+            if shellTab != .dsh { shellTab = .chat }
             sandboxDetail = nil
         }
         .sheet(item: $sandboxDetail) { command in
@@ -360,10 +361,6 @@ struct ChatView: View {
                     }
             }
             .presentationDetents([.large])
-        }
-        .sheet(isPresented: $dshBridgeShown) {
-            DSHBridgeView()
-                .presentationDetents([.large])
         }
         .confirmationDialog("Clear This Conversation?", isPresented: $clearConversationShown, titleVisibility: .visible) {
             Button("Clear Conversation", role: .destructive) { chat.newConversation() }
