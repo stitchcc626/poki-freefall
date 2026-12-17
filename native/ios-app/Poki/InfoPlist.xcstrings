@@ -240,6 +240,150 @@
           }
         }
       }
+    },
+    "NSBluetoothAlwaysUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall uses Bluetooth to talk to nearby devices when you ask it to, and to show this iPhone's Bluetooth permission in Device Capabilities."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 会在你要求时使用蓝牙与附近设备通信，并在“设备能力”中显示本 iPhone 的蓝牙权限。"
+          }
+        }
+      }
+    },
+    "NSBluetoothPeripheralUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall uses Bluetooth to talk to nearby devices when you ask it to."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 会在你要求时使用蓝牙与附近设备通信。"
+          }
+        }
+      }
+    },
+    "NSContactsUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall reads your contacts only when you ask it to look someone up, and to show its permission in Device Capabilities."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求查询某人时读取通讯录，并在“设备能力”中显示其权限。"
+          }
+        }
+      }
+    },
+    "NSCalendarsUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall reads and adds calendar events only when you ask it to."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求时读取和添加日历事件。"
+          }
+        }
+      }
+    },
+    "NSCalendarsFullAccessUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall reads and adds calendar events only when you ask it to, and to show its permission in Device Capabilities."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求时读取和添加日历事件，并在“设备能力”中显示其权限。"
+          }
+        }
+      }
+    },
+    "NSRemindersUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall reads and adds reminders only when you ask it to."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求时读取和添加提醒事项。"
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall reads and adds reminders only when you ask it to, and to show its permission in Device Capabilities."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求时读取和添加提醒事项，并在“设备能力”中显示其权限。"
+          }
+        }
+      }
+    },
+    "NSMotionUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall reads walking, running, cycling and other motion activity only when you ask it to, and to show its permission in Device Capabilities."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求时读取步行、跑步、骑行等运动数据，并在“设备能力”中显示其权限。"
+          }
+        }
+      }
+    },
+    "NSAppleMusicUsageDescription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall searches your Apple Music library only when you ask it to, and to show its permission in Device Capabilities."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PokiFreeFall 仅在你要求时搜索你的 Apple Music 资料库，并在“设备能力”中显示其权限。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -69,6 +69,10 @@ struct PokiApp: App {
         }, onWake: {
             model.background.woke("background refresh")
         })
+        // Background Processing (UIBackgroundModes: processing): register the BGProcessingTask
+        // handler and schedule a short tidy-up; iOS decides when it runs.
+        CapabilityBackgroundProcessing.register(onRun: { true })
+        CapabilityBackgroundProcessing.schedule()
         _model = State(initialValue: model)
         let chat = ChatModel(app: model)
         _chat = State(initialValue: chat)

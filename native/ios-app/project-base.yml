@@ -35,7 +35,7 @@ settings:
     POKI_APP_GROUP: group.nz.zheha.pokifreefall
     POKI_DISPLAY_NAME: PokiFreeFall
     MARKETING_VERSION: "3.0"
-    CURRENT_PROJECT_VERSION: "8"
+    CURRENT_PROJECT_VERSION: "9"
     SWIFT_VERSION: "5.0"
     # iPhone and iPad; on iPad (windows, Stage Manager) and on the iPhone Duo's inner display Poki
     # sits beside the app it drives, so iPad takes every orientation and any window size.
@@ -96,14 +96,18 @@ targets:
         UIAppFonts: [AlloText-Regular.ttf, AlloText-Medium.ttf, AlloText-SemiBold.ttf, AlloText-Bold.ttf, AlloText-ExtraBold.ttf, AlloRounded-Medium.ttf, AlloRounded-SemiBold.ttf, AlloRounded-Bold.ttf, AlloRounded-ExtraBold.ttf, AlloRounded-Black.ttf]
         # While Poki is on, background location (with the blue location pill) keeps the app, and with it
         # the relay connection and the launcher, running; silent audio is the fallback. Poki never reads
-        # or sends the location itself.
-        UIBackgroundModes: [location, audio, fetch, screen-capture]
+        # or sends the location itself. processing adds the Background Processing mode: the app's
+        # CapabilityBackgroundProcessing schedules a BGProcessingTask under the .processing id below.
+        UIBackgroundModes: [location, audio, fetch, processing, screen-capture]
         # Background App Refresh wakes Poki now and then so the keeper can start again (BackgroundRefresh).
-        # The app reads this name from here at run time. Poki Setup's signer rewrites the
+        # .processing is the Background Processing task (Poki/Capabilities/CapabilityBackgroundProcessing).
+        # The app reads these names from here at run time. Poki Setup's signer rewrites the
         # nz.zheha.poki prefix to the signed bundle id; a signer that leaves it alone works too.
-        BGTaskSchedulerPermittedIdentifiers: ["$(POKI_BUNDLE_ID).refresh"]
+        BGTaskSchedulerPermittedIdentifiers: ["$(POKI_BUNDLE_ID).refresh", "$(POKI_BUNDLE_ID).processing"]
         # Documents/AgentBackup holds the agent's memory backup, which Poki Setup copies off and puts back.
         UIFileSharingEnabled: true
+        # Files and other apps can open documents in place (pairing files, backups, backups sent by AirDrop).
+        LSSupportsOpeningDocumentsInPlace: true
         NSLocationWhenInUseUsageDescription: PokiFreeFall keeps running in the background while it is on, so agents can reach this iPhone. PokiFreeFall does not record or send your location.
         NSLocationAlwaysAndWhenInUseUsageDescription: PokiFreeFall keeps running in the background while it is on, so agents can reach this iPhone. PokiFreeFall does not record or send your location.
         CFBundleURLTypes:
@@ -117,6 +121,17 @@ targets:
         NSMicrophoneUsageDescription: PokiFreeFall listens while you talk to it in Voice, and sends that audio to OpenAI to understand what you ask.
         NSSpeechRecognitionUsageDescription: PokiFreeFall uses speech recognition for dictation, to transcribe app audio on this iPhone, and to turn your recording into a text task if live voice can’t connect.
         NSScreenCaptureUsageDescription: PokiFreeFall listens to app audio you choose to share so it can answer questions about it.
+        # Permissions audited and requested from Device Capabilities (Poki/Capabilities). iOS ends the app
+        # when a permission is requested without its purpose string, so every requestable one is here.
+        NSBluetoothAlwaysUsageDescription: PokiFreeFall uses Bluetooth to talk to nearby devices when you ask it to, and to show this iPhone's Bluetooth permission in Device Capabilities.
+        NSBluetoothPeripheralUsageDescription: PokiFreeFall uses Bluetooth to talk to nearby devices when you ask it to.
+        NSContactsUsageDescription: PokiFreeFall reads your contacts only when you ask it to look someone up, and to show its permission in Device Capabilities.
+        NSCalendarsUsageDescription: PokiFreeFall reads and adds calendar events only when you ask it to.
+        NSCalendarsFullAccessUsageDescription: PokiFreeFall reads and adds calendar events only when you ask it to, and to show its permission in Device Capabilities.
+        NSRemindersUsageDescription: PokiFreeFall reads and adds reminders only when you ask it to.
+        NSRemindersFullAccessUsageDescription: PokiFreeFall reads and adds reminders only when you ask it to, and to show its permission in Device Capabilities.
+        NSMotionUsageDescription: PokiFreeFall reads walking, running, cycling and other motion activity only when you ask it to, and to show its permission in Device Capabilities.
+        NSAppleMusicUsageDescription: PokiFreeFall searches your Apple Music library only when you ask it to, and to show its permission in Device Capabilities.
         # The voice bridge runs on the person's Mac on the local network, over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -128,7 +143,9 @@ targets:
               NSExceptionAllowsInsecureHTTPLoads: true
         # _remotepairing._tcp: Poki reads this iPhone's own remote pairing port from it (iOS moves the port).
         NSBonjourServices: [_remotepairing-pairable-host._tcp, _remotepairing-manual-pairing._tcp, _remotepairing._tcp, _poki._tcp, _poki-cli._tcp]
-        LSApplicationQueriesSchemes: [karing, surge, loon, shadowrocket, sing-box, stash, quantumult-x, clashmi]
+        # Apps and helpers an agent may ask whether this iPhone has (canOpenURL). iOS keeps at most 50
+        # schemes here: the 8 proxy apps first, then the other apps and system schemes the launcher checks.
+        LSApplicationQueriesSchemes: [karing, surge, loon, shadowrocket, sing-box, stash, quantumult-x, clashmi, clash, hiddify, streisand, wireguard, tailscale, termius, ish, shortcuts, tel, sms, mailto, facetime, maps, comgooglemaps, googlechrome, firefox, microsoft-edge, youtube, weixin, alipays, dingtalk, feishu, qq, mqq, weibo, bilibili, zhihu, xhsdiscover, taobao, tmall, openapp.jdmobile, meituan, dianping, pinduoduo, snssdk1128, kwai, telegram, whatsapp, discord, spotify, github, gmail]
         # A pairing file sent by AirDrop, Files or Poki Setup opens in Poki (Setup > Pair This iPhone).
         CFBundleDocumentTypes:
           - CFBundleTypeName: Pairing File
@@ -144,6 +161,10 @@ targets:
     entitlements:
       path: Poki/Poki.entitlements
       properties:
+        # App Group shared by the app, the widget and Poki Setup. The Keychain needs no entitlement:
+        # the app uses its default access group (AppIdentifierPrefix + the signed bundle id). Anything
+        # else (HealthKit, HomeKit, NFC, iCloud, push, ...) has to be granted in the provisioning
+        # profile; a sideloaded build does not have them, and Device Capabilities lists them as such.
         com.apple.security.application-groups: [$(POKI_APP_GROUP)]
     dependencies:
       - target: PokiWidgets

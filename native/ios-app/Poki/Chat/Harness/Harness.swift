@@ -340,6 +340,9 @@ enum Harness {
         if let usual = SensesMemories.shared.usualAppLine(for: task) { parts.append(usual) }
         if let apps = appIDs(namedBundleIDs) { parts.append(apps) }
         if !brief.text.isEmpty { parts.append(brief.text) }
+        // Installed AI skills (SKILL.md) that match this task, and any enabled plugin tools.
+        if let skills = SkillLibrary.shared.promptSection(for: task) { parts.append(skills) }
+        if !PluginManager.shared.toolSpecs.isEmpty { parts.append(pluginInstructions) }
         return (parts.joined(separator: "\n\n"), brief.notes)
     }
 
@@ -486,13 +489,27 @@ enum Harness {
         [shell] + (asking ? [askUser] : [])
     }
 
+    /// Extra instructions for AI Decides (auto mode): the model holds both the phone tools and the
+    /// Linux shell, and chooses per step which side to use, switching freely as the task needs.
+    static let autoModeInstructions = """
+    The owner chose AI Decides for this request. You may act on the iPhone with the phone tools (look, do, find_app, web tools, and the task tools) AND use the Linux sandbox with the shell tool. You choose per step which side fits: use the sandbox for computation, files, scripts, data processing and Linux tools; use the phone tools for the iPhone's screen and apps. Switch between the two sides as often as the task needs, use the latest result from one side when acting on the other, and say in your final answer which side did what. Do not claim something happened on either side unless its tool returned a result that shows it.
+    """
+    /// Enabled plugin tools come from JavaScriptCore plugins; their names and schemas are in the tool
+    /// list, and this paragraph tells the model how to use them.
+    static let pluginInstructions = """
+    Additional tools from installed plugins are in your tool list. They run inside this app through the plugin runtime; call them by their registered names with arguments that match their schemas, and read their returned text before relying on it. A plugin error is reported as text with isError set; do not claim a plugin action succeeded when it returned an error.
+    """
+
     /// The prompt for a message handled in the on-device Linux sandbox. Unrestricted Mode's overlay
-    /// goes on top exactly as it does for the phone task prompt.
-    static func sandboxTaskInstructions() -> String {
-        FreefallMode.guarded("""
+    /// goes on top exactly as it does for the phone task prompt. Matching installed skills are added.
+    @MainActor static func sandboxTaskInstructions(for task: String = "") -> String {
+        var text = FreefallMode.guarded("""
         You are Poki, the owner's personal assistant. Handle this request inside the iPhone's local Linux sandbox. Reply in the owner's language; start with the result, then the facts they need and anything you could not verify.
         Use the shell tool to do the work: it runs the command line in the session's Linux workspace, /var/poki/workspace (files there persist across the conversation), and returns stdout and stderr. Pass timeout_ms when a step may take a while (default 300000, at most 1800000). Read the output before relying on it; a non-zero exit code or a timeout comes back as an error with the output. Put several steps in one command when practical. Process the owner's request there and answer from what the sandbox returned; do not operate the iPhone's screen or apps for this request.
         """)
+        if let skills = SkillLibrary.shared.promptSection(for: task) { text += "\n\n" + skills }
+        if !PluginManager.shared.toolSpecs.isEmpty { text += "\n\n" + pluginInstructions }
+        return text
     }
 
     /// The Linux sandbox shell, declared only outside Split View (LinuxSandbox decides the guest).

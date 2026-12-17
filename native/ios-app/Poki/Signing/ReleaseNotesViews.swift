@@ -236,8 +236,10 @@ struct ReleaseDetailPage: View {
                         VStack(alignment: .leading, spacing: 8) {
                             if let fraction = signer.fraction {
                                 ProgressView(value: min(max(fraction, 0), 1))
-                                HStack {
+                                HStack(spacing: 6) {
+                                    Text("Downloaded")
                                     Text(verbatim: signer.working ?? "")
+                                        .accessibilityLabel(Text("Downloaded \(signer.working ?? "")"))
                                     Spacer()
                                     Text(verbatim: String(format: "%.0f%%", fraction * 100))
                                 }

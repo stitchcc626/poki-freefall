@@ -27,10 +27,14 @@ final class PiLoop {
         var maxToolResultImages: Int? = nil
         var googleMediaResolution: GoogleMediaResolution? = nil
         var includeThoughts: Bool = true
+        /// When true the loop reads ChatThinkingStrength.current (the strength chosen in the chat
+        /// menu) before every request instead of the fixed `thinkingLevel`. Chat loops use
+        /// `standard`; voice passes its own latency-safe `thinkingLevel` and leaves this false.
+        var usesChatThinkingStrength: Bool = false
 
         /// Room for the two newest screenshots: enough to compare a step with the screen before it,
         /// while earlier frames stay out of every request (the model can call get_screenshot by id).
-        static let standard = RequestOptions(maxToolResultImages: 2)
+        static let standard = RequestOptions(maxToolResultImages: 2, usesChatThinkingStrength: true)
     }
 
     /// This many steps in a row with the same call and the same screen end the task as stuck.
@@ -394,8 +398,11 @@ final class PiLoop {
         toolVariants = variants
         // agent/pi-session.mjs: low thinking, one tool call at a time. Pi copies the
         // tool list at prompt start; prepareRequest updates its *live* context each turn.
+        // Chat loops follow the menu's ChatThinkingStrength; voice keeps its own requestOptions level.
+        let initialThinkingLevel = requestOptions.usesChatThinkingStrength
+            ? ChatThinkingStrength.current.piThinkingLevel : requestOptions.thinkingLevel
         agent = Agent(AgentOptions(
-            initialState: AgentState(model: model, thinkingLevel: requestOptions.thinkingLevel,
+            initialState: AgentState(model: model, thinkingLevel: initialThinkingLevel,
                                      tools: Self.availableTools(variants, allowed: HistoryCapture.agentQueryAllowed,
                                                                 includeMemoryAttribution: true,
                                                                 includeCountedScroll: true,
@@ -517,7 +524,11 @@ final class PiLoop {
                         toolsRemoved: changes.toolsRemoved.isEmpty ? nil : changes.toolsRemoved
                     )))
                 }
-                return AgentRequestUpdate(context: context)
+                // Applied to config.reasoning before every model request, so a strength chosen
+                // in the chat menu takes effect on the next request of a running task too.
+                let thinkingLevel = requestOptions.usesChatThinkingStrength
+                    ? ChatThinkingStrength.current.piThinkingLevel : requestOptions.thinkingLevel
+                return AgentRequestUpdate(context: context, thinkingLevel: thinkingLevel)
             }
         ))
     }
@@ -547,8 +558,10 @@ final class PiLoop {
              timing: ChatStepTiming? = nil,
              recordLog: Bool = false,
              terminalSummaryForTool: (@MainActor (ToolCall, PokiCore.ToolAnswer) -> String?)? = nil,
+             onCompaction: (@MainActor (ChatContextCompactionOutcome) -> Void)? = nil,
              onText: @escaping @MainActor (String) -> Void) async -> Outcome {
         let startedAt = Date()
+        defer { publishContextSnapshot() }
         let logHandle: TaskExecutionLog.Handle? = recordLog && TaskExecutionLog.isOn
             ? TaskExecutionLog.shared.begin(task: text, images: images, model: "\(provider.rawValue)/\(model.id)", session: sessionID, kind: "对话任务")
             : nil
@@ -576,12 +589,17 @@ final class PiLoop {
                                           includeAskUser: includeAskUser,
                                           resultCardMode: resultCardMode) + shelf.tools
         use(instructions)
+        // Auto-compaction runs before the owner's message is sent, so the request starts inside the window.
+        await compactBeforeRunIfNeeded(onCompaction: onCompaction)
         let turns = Counter()
         let failure = Box()
         let recovery = RefusalRecovery()
         let allowsRefusalRecovery = maxTurns > 1
         let agent = self.agent
         let gate = self.gate
+        let loopSessionID = sessionID
+        let loopModelID = model.id
+        let loopContextWindow = model.contextWindow
         let unsubscribe = agent.subscribe { event, _ in
             switch event {
             case .turnStart:
@@ -618,6 +636,15 @@ final class PiLoop {
                 } else if !texts.isEmpty {
                     recovery.clearSuppressed()
                     await MainActor.run { texts.forEach(onText) }
+                }
+                // Token usage and context occupancy follow every finished assistant response.
+                await MainActor.run {
+                    if reply.stopReason != .error, reply.stopReason != .aborted {
+                        ChatMetricsStore.shared.record(reply.usage, sessionID: loopSessionID)
+                    }
+                    ChatContextStore.shared.update(snapshot: ChatContextEstimator.snapshot(
+                        sessionID: loopSessionID, modelID: loopModelID, messages: agent.messages,
+                        contextWindow: loopContextWindow))
                 }
             case .toolExecutionStart(let callId, let toolName, let args):
                 if let logHandle { TaskExecutionLog.shared.toolStarted(logHandle, name: toolName, id: callId, args: args) }
@@ -682,6 +709,83 @@ final class PiLoop {
     func stop() {
         gate.end(.stopped)
         agent.abort()
+    }
+
+    /// The transcript's current token estimate and context window.
+    func contextSnapshot() -> ChatContextSnapshot {
+        ChatContextEstimator.snapshot(sessionID: sessionID, modelID: model.id,
+                                      messages: agent.messages, contextWindow: model.contextWindow)
+    }
+
+    private func publishContextSnapshot() {
+        ChatContextStore.shared.update(snapshot: contextSnapshot())
+    }
+
+    /// Checks the auto-compaction switch and threshold before a task's prompt is sent.
+    private func compactBeforeRunIfNeeded(onCompaction: (@MainActor (ChatContextCompactionOutcome) -> Void)?) async {
+        publishContextSnapshot()
+        let snapshot = contextSnapshot()
+        guard ChatContextSettings.autoCompactEnabled,
+              ChatContextPolicy.shouldAutoCompact(estimatedTokens: snapshot.estimatedTokens,
+                                                  contextWindow: snapshot.contextWindow,
+                                                  threshold: ChatContextSettings.autoCompactThreshold) else { return }
+        do {
+            let summary = try await compactContext()
+            onCompaction?(.compacted(summary))
+        } catch {
+            // Nothing safe to replace yet (for example one very large owner message): keep the
+            // task running on the uncompacted transcript without raising an error notice.
+            if let compaction = error as? ChatContextCompactionError, compaction == .nothingToCompact { return }
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            onCompaction?(.failed(message))
+        }
+    }
+
+    /// Summarizes earlier messages with the current model through PiSwiftAI's `completeSimple` and
+    /// replaces them with one summary message, keeping the leading system prompt and the most recent
+    /// turns. The transcript changes only after a non-empty summary came back. Throws
+    /// `ChatContextCompactionError` with a clear reason; the same reason is stored in ChatContextStore.
+    /// - Parameter keepRecentTurns: recent owner turns kept verbatim (default 2).
+    @discardableResult
+    func compactContext(keepRecentTurns: Int = ChatContextPolicy.defaultKeepRecentTurns) async throws -> ChatCompactionSummary {
+        guard !agent.state.isStreaming else { throw ChatContextCompactionError.busy }
+        guard let plan = ChatContextPlanner.plan(messages: agent.messages, keepRecentTurns: keepRecentTurns) else {
+            throw ChatContextCompactionError.nothingToCompact
+        }
+        let store = ChatContextStore.shared
+        let before = contextSnapshot()
+        store.beginCompaction()
+        do {
+            let transcript = ChatContextCompactor.transcript(from: plan.toSummarize)
+            guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw ChatContextCompactionError.nothingToCompact
+            }
+            let key = await ModelCredential.apiKey(for: provider, piProvider: model.provider)
+            var client: (any ProviderHTTPClient)?
+            if provider == .custom {
+                client = endpoint ?? CustomEndpointClient(for: model, sessionID: sessionID)
+            }
+            let summary = try await ChatContextCompactor.summarize(
+                provider: provider, model: model, transcript: transcript, apiKey: key, httpClient: client)
+            agent.messages = ChatContextPlanner.applying(plan, summary: summary)
+            let after = contextSnapshot()
+            let result = ChatCompactionSummary(
+                summarizedMessageCount: plan.toSummarize.count,
+                keptMessageCount: plan.keptMessages.count,
+                summaryCharacters: summary.count,
+                tokensBefore: before.estimatedTokens,
+                tokensAfter: after.estimatedTokens,
+                createdAt: Date())
+            store.update(snapshot: after)
+            store.finishCompaction(result)
+            AppLog.shared.add("context", "compacted \(plan.toSummarize.count) messages: \(before.estimatedTokens) -> \(after.estimatedTokens) estimated tokens")
+            return result
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            store.failCompaction(message)
+            AppLog.shared.add("context", "compaction failed: \(message)")
+            throw error
+        }
     }
 
     /// The leading system message holds the instructions and declares the tools. pi keeps it when a loop

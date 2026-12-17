@@ -339,6 +339,8 @@ final class ChatModel {
     private var loop: PiLoop?
     /// The mode the current `loop` was built for: a different mode needs new tools and prompt.
     private var loopMode: ChatMode?
+    /// Names of the plugin tools the current loop was built with; a change rebuilds the loop.
+    private var loopPluginSignature = ""
     /// For the log's line at the end of each task: when it began, the tool calls, finish_task's verdict.
     private var taskStart = Date()
     private var toolCalls = 0
@@ -495,6 +497,27 @@ final class ChatModel {
     /// A live voice conversation that just ended, into this chat's history (and its saved session).
     func appendVoice(_ lines: [VoiceLine], started: Date) {
         entries.append(contentsOf: SessionStore.entries(voice: lines, started: started))
+    }
+
+    /// Context status of the current loop, or the last published status before a loop exists.
+    var contextSnapshot: ChatContextSnapshot {
+        loop?.contextSnapshot() ?? ChatContextStore.shared.snapshot
+    }
+
+    /// Summarizes earlier turns of this conversation's loop and replaces them, keeping the leading
+    /// system prompt and the recent turns. The compaction state is published through ChatContextStore.
+    func compactContextNow() {
+        guard let loop else {
+            ChatContextStore.shared.failCompaction(AppLocalization.text(LocalizedStringResource("Send a message first. There is no context to compact yet.")))
+            return
+        }
+        guard !running else {
+            ChatContextStore.shared.failCompaction(AppLocalization.text(LocalizedStringResource("Wait for the current task to finish before compacting the context.")))
+            return
+        }
+        Task {
+            do { _ = try await loop.compactContext() } catch {}
+        }
     }
 
     func newConversation() {
@@ -1049,17 +1072,22 @@ final class ChatModel {
             taskResultCardMode = resultCardMode
             // Sandbox mode hands the request to the Linux sandbox: the sandbox prompt and the shell
             // tool only. Automation mode keeps the phone prompt, phone tools and connectors.
-            let context: (text: String, notes: [MemoryNote])
+            var context: (text: String, notes: [MemoryNote])
             if prepared.mode == .sandbox {
-                context = (Harness.sandboxTaskInstructions(), [])
+                context = (Harness.sandboxTaskInstructions(for: taskPrompt), [])
             } else {
+                // Automation has only the phone tools. AI Decides (auto) offers the phone tools
+                // and the sandbox shell together, so the model can switch per step.
                 context = Harness.taskInstructions(for: taskPrompt,
                                                    inSplitView: splitSession != nil,
                                                    asking: includeAskUser,
                                                    includeMemoryAttribution: includeMemoryAttribution,
                                                    includeCountedScroll: includeCountedScroll,
                                                    includeCountedScrollReply: includeCountedScrollReply,
-                                                   includeShell: false)
+                                                   includeShell: prepared.mode == .auto && splitSession == nil)
+                if prepared.mode == .auto && splitSession == nil {
+                    context.text += "\n\n" + Harness.autoModeInstructions
+                }
             }
             offeredMemories = context.notes
             // Connectors: the accounts used automatically and those the message mentions with @.
@@ -1226,16 +1254,27 @@ final class ChatModel {
     private func modelLoop(provider: ModelProvider, model: Model, inSplitView: Bool, sessionID: String, mode: ChatMode) -> PiLoop {
         let changedWorkspace = loop.map { $0.inSplitView != inSplitView } ?? false
         let changedMode = loopMode != mode
+        // Enabled plugin tools join every mode's tool list. Installing, enabling or removing a
+        // plugin changes this signature and rebuilds the loop so the model sees the new catalog.
+        let pluginTools = PluginManager.shared.toolSpecs
+        let pluginSignature = pluginTools.map(\.name).joined(separator: ",")
         if let loop, loop.provider == provider, loop.model.id == model.id,
            loop.model.baseUrl == model.baseUrl, loop.model.provider == model.provider, loop.model.api == model.api,
            loop.model.reasoning == model.reasoning, loop.hasCurrentCustomBackups, loop.sessionID == sessionID,
-           !changedWorkspace, !changedMode { return loop }
+           !changedWorkspace, !changedMode, loopPluginSignature == pluginSignature { return loop }
         // A different workspace or mode starts without old screen evidence.
         let tools: [ToolSpec]
         if mode == .sandbox {
             // Sandbox mode: the request is handled by the Linux sandbox, so offer the shell (and
             // ask_user when the conversation allows it) and none of the phone tools.
             tools = Harness.sandboxToolSpecs(asking: asks && !inSplitView)
+        } else if mode == .auto {
+            // AI Decides: phone tools and the sandbox shell together outside Split View, so the
+            // model can choose the right side for each step and switch back and forth.
+            tools = Harness.toolSpecs(inSplitView: inSplitView, includeScreenHistory: true,
+                                      includeMemoryAttribution: true,
+                                      includeAskUser: asks && !inSplitView,
+                                      resultCardMode: .all, includeShell: !inSplitView)
         } else {
             // Automation mode: the phone tools and task tools; the shell belongs to Sandbox mode.
             tools = Harness.toolSpecs(inSplitView: inSplitView, includeScreenHistory: true,
@@ -1244,13 +1283,14 @@ final class ChatModel {
                                       resultCardMode: .all, includeShell: false)
         }
         let next = PiLoop(provider: provider, model: model, sessionID: sessionID,
-                          tools: tools,
+                          tools: tools + pluginTools,
                           inSplitView: inSplitView, carrying: (changedWorkspace || changedMode) ? [] : loop?.messages ?? []) { [weak self] call in
             guard let self else { return PokiCore.ToolAnswer(text: "Task stopped. Action not executed.", jpeg: nil, isError: true) }
             return await self.perform(call)
         }
         loop = next
         loopMode = mode
+        loopPluginSignature = pluginSignature
         return next
     }
 
@@ -1958,6 +1998,10 @@ final class ChatModel {
         case "screen_history":
             return PokiCore.ToolAnswer(text: "This tool is not available. Ask through personal_context when the owner lets you.", jpeg: nil, isError: true)
         default:
+            // A plugin's JavaScript tool, if an enabled plugin registered this name.
+            if PluginManager.shared.hasTool(call.name) {
+                return await PluginManager.shared.callTool(name: call.name, arguments: call.arguments)
+            }
             // A routine made while the usual app came from a habit learned from Screen History would
             // keep the guess after the owner forgot it. A note is the owner's own words and is saved.
             if call.name == "routines", args["action"] as? String == "save", SensesMemories.shared.usualAppLine(for: taskRequest) != nil {

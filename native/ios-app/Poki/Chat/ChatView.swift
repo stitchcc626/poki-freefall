@@ -74,6 +74,17 @@ struct ChatView: View {
     @State private var shellTab: ChatShellTab = .chat
     /// The sandbox command whose detail sheet is open.
     @State private var sandboxDetail: SandboxCommand?
+    /// More-menu sheets: sandbox terminal, sandbox browser, this conversation's files, and the
+    /// clear-conversation confirmation.
+    @State private var sandboxTerminalShown = false
+    @State private var sandboxBrowserShown = false
+    @State private var conversationFilesShown = false
+    @State private var clearConversationShown = false
+    @State private var contextSheetShown = false
+    @State private var tokenUsageShown = false
+    @State private var skillsSheetShown = false
+    @State private var capabilitiesSheetShown = false
+    @State private var thinkingStrength = ChatThinkingStrength.current
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.coveredByDrawer) private var coveredByDrawer
@@ -195,7 +206,20 @@ struct ChatView: View {
             if !bare {
                 ChatHeaderBar(status: status, home: home, busy: busy, openThreads: openThreads,
                               newConversation: { if home { restarts += 1 } else { chat.newConversation() } },
-                              openDetails: tapPoki, openModel: openModel, openCustomization: openCustomization)
+                              openDetails: tapPoki, openModel: openModel, openCustomization: openCustomization,
+                              openTerminal: { sandboxTerminalShown = true },
+                              openBrowser: { sandboxBrowserShown = true },
+                              openConversationFiles: { conversationFilesShown = true },
+                              openContext: { contextSheetShown = true },
+                              openTokenUsage: { tokenUsageShown = true },
+                              openSkills: { skillsSheetShown = true },
+                              openCapabilities: { capabilitiesSheetShown = true },
+                              clearConversation: { clearConversationShown = true },
+                              thinking: thinkingStrength,
+                              setThinking: { level in
+                                  thinkingStrength = level
+                                  ChatThinkingStrength.current = level
+                              })
                     .logStartupAppearance(.topBar)
             }
         }
@@ -259,6 +283,87 @@ struct ChatView: View {
         .sheet(item: $sandboxDetail) { command in
             SandboxCommandDetail(command: command)
                 .presentationDetents([.large])
+        }
+        .sheet(isPresented: $sandboxTerminalShown) {
+            SandboxTerminalView(sessionID: chat.sessionID)
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $sandboxBrowserShown) {
+            SandboxBrowserView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $conversationFilesShown) {
+            NavigationStack {
+                FilesRoom(sessionID: chat.sessionID)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close") { conversationFilesShown = false }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $contextSheetShown) {
+            NavigationStack {
+                ScrollView {
+                    ContextManagementView(onCompact: { chat.compactContextNow() })
+                        .padding(16)
+                }
+                .navigationTitle("Context Management")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Close") { contextSheetShown = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $tokenUsageShown) {
+            NavigationStack {
+                ScrollView {
+                    TokenUsageView(sessionID: chat.sessionID)
+                        .padding(16)
+                }
+                .navigationTitle("Token Usage")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Close") { tokenUsageShown = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $skillsSheetShown) {
+            NavigationStack {
+                SkillsPluginsView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close") { skillsSheetShown = false }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $capabilitiesSheetShown) {
+            NavigationStack {
+                CapabilitiesView()
+                    .navigationTitle("Device Capabilities")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close") { capabilitiesSheetShown = false }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+        }
+        .confirmationDialog("Clear This Conversation?", isPresented: $clearConversationShown, titleVisibility: .visible) {
+            Button("Clear Conversation", role: .destructive) { chat.newConversation() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This clears the messages in the current conversation. Files, skills and plugins stay.")
         }
     }
 

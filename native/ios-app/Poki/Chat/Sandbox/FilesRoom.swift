@@ -1,30 +1,59 @@
+//
+//  FilesRoom.swift
+//  Poki
+//
+//  The Files room, v2: a two-source file manager for this conversation. The source switch at
+//  the top picks this iPhone's Documents folder or the conversation's Linux sandbox workspace
+//  (/var/poki/workspace). Both sources can browse folders, create folders and text files, import
+//  files, rename, delete, move, copy, edit text, preview images, share/export, and copy a file to
+//  the other source. A type filter (All / Documents / Images / Videos / Audio / Code / Archives /
+//  Other) narrows the list; folders always stay visible so they remain navigable.
+//
+//  The room keeps its state in {@link FilesWorkspaceModel}; the pure path, category and sandbox
+//  command rules live in Poki/Files. It draws no background of its own, so the host's shows
+//  through, and leaves room at the bottom for the floating tab bar.
+//
+
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
-/// The Files room: a read-only listing of this conversation's sandbox workspace. It asks
-/// {@link PokiFsRouter} where /var/poki/workspace lives on the host, lists folders first, lets a
-/// folder be opened (with a Back row) and previews a tapped file in a sheet — text as a UTF-8
-/// prefix, images with UIImage, anything else by its name, size and path. Nothing is written or
-/// deleted, and the room draws no background of its own so the host's shows through.
 struct FilesRoom: View {
     var sessionID: String
 
-    /// The guest path of the workspace root; PokiFsRouter maps it to this session's host folder.
-    private static let guestRoot = "/var/poki/workspace"
+    @State private var model: FilesWorkspaceModel
+    @State private var preview: FileNode?
+    @State private var moveNode: FileNode?
+    @State private var copyNode: FileNode?
+    @State private var deleteNode: FileNode?
+    @State private var renameNode: FileNode?
+    @State private var renameText = ""
+    @State private var newFolderShown = false
+    @State private var newFileShown = false
+    @State private var newName = ""
+    @State private var showImporter = false
+    @State private var shareItem: FilesShareItem?
 
-    @State private var components: [String] = []
-    @State private var entries: [WorkspaceFile] = []
-    @State private var preview: WorkspaceFile?
+    @MainActor
+    init(sessionID: String) {
+        self.sessionID = sessionID
+        _model = State(initialValue: FilesWorkspaceModel(sessionID: sessionID))
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header
-                pathChip
-                if !components.isEmpty {
-                    backRow
+                sourcePicker
+                actionBar
+                categoryBar
+                pathBar
+                if let errorMessage = model.errorMessage {
+                    errorBanner(errorMessage)
                 }
-                if entries.isEmpty {
+                if model.isLoading && model.entries.isEmpty {
+                    loadingState
+                } else if model.visibleEntries.isEmpty {
                     emptyState
                 } else {
                     fileList
@@ -37,30 +66,111 @@ struct FilesRoom: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .task(id: reloadKey) { reload() }
-        .refreshable { reload() }
-        .sheet(item: $preview) { file in
-            WorkspaceFilePreview(file: file)
+        .task(id: model.reloadKey) { await model.reload() }
+        .refreshable { await model.reload() }
+        .sheet(item: $preview) { node in
+            FilesPreviewSheet(node: node, model: model)
+        }
+        .sheet(item: $moveNode) { node in
+            FilesFolderPickerSheet(node: node, mode: .move, model: model)
+        }
+        .sheet(item: $copyNode) { node in
+            FilesFolderPickerSheet(node: node, mode: .copy, model: model)
+        }
+        .sheet(item: $shareItem) { item in
+            FilesShareSheet(items: [item.url]).ignoresSafeArea()
+        }
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                Task { await model.importFiles(from: urls) }
+            case .failure(let error):
+                let nsError = error as NSError
+                if !(nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError) {
+                    model.present(error)
+                }
+            }
+        }
+        .alert("Rename", isPresented: renamePresented) {
+            TextField("Name", text: $renameText)
+            Button("Cancel", role: .cancel) { renameNode = nil }
+            Button("Save") {
+                if let node = renameNode {
+                    Task { await model.rename(node, to: renameText) }
+                }
+                renameNode = nil
+            }
+        }
+        .alert("New Folder", isPresented: $newFolderShown) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) { newName = "" }
+            Button("Create") {
+                let name = newName
+                newName = ""
+                Task { await model.createFolder(named: name) }
+            }
+        }
+        .alert("New File", isPresented: $newFileShown) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) { newName = "" }
+            Button("Create") {
+                let name = newName
+                newName = ""
+                Task { await model.createTextFile(named: name) }
+            }
+        } message: {
+            Text("A new empty text file is created in this folder. Tap it to edit.")
+        }
+        .alert("Delete", isPresented: deletePresented, presenting: deleteNode) { node in
+            Button("Delete", role: .destructive) {
+                Task { await model.delete(node) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { node in
+            Text("“\(node.name)” will be removed. This can’t be undone.")
         }
         .accessibilityIdentifier("files.room")
     }
 
-    private var reloadKey: String {
-        sessionID + "|" + components.joined(separator: "/")
+    // MARK: - Bindings and computed strings
+
+    private var renamePresented: Binding<Bool> {
+        Binding(
+            get: { renameNode != nil },
+            set: { if !$0 { renameNode = nil } }
+        )
     }
 
-    private var guestDirectoryPath: String {
-        components.reduce(Self.guestRoot) { $0 + "/" + $1 }
+    private var deletePresented: Binding<Bool> {
+        Binding(
+            get: { deleteNode != nil },
+            set: { if !$0 { deleteNode = nil } }
+        )
     }
 
-    private var hostWorkspace: URL? {
-        guard let url = PokiFsRouter.shared.hostURL(forGuest: Self.guestRoot, session: sessionID) else { return nil }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
-        return url
+    private var emptyTitle: String {
+        if model.category != .all {
+            return AppLocalization.text(LocalizedStringResource("No matching files"))
+        }
+        return model.source == .iphone
+            ? AppLocalization.text(LocalizedStringResource("This folder is empty"))
+            : AppLocalization.text(LocalizedStringResource("The workspace is empty"))
     }
 
-    // MARK: Header
+    private var emptySubtitle: String {
+        if model.category != .all {
+            return AppLocalization.text(LocalizedStringResource("Try another file type, or add a file with Import."))
+        }
+        return model.source == .iphone
+            ? AppLocalization.text(LocalizedStringResource("Files you create or import here live in this app’s Documents folder."))
+            : AppLocalization.text(LocalizedStringResource("Files the model creates in /var/poki/workspace will appear here."))
+    }
+
+    // MARK: - Header
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -70,77 +180,214 @@ struct FilesRoom: View {
                     .foregroundStyle(Color(.label))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                HStack(spacing: 4) {
-                    Image(systemName: "lock")
-                        .font(.system(size: 9, weight: .semibold))
-                    Text("Read-only")
-                        .font(.allo(.caption2, .semibold))
+                if model.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityIdentifier("files.loading")
                 }
-                .foregroundStyle(Color(.secondaryLabel))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Color(.tertiarySystemFill)))
-                .accessibilityIdentifier("files.readOnly")
             }
-            Text("Read-only listing of this conversation's sandbox workspace")
+            Text("Browse, edit and move files on this iPhone and in the sandbox workspace")
                 .font(.allo(.footnote))
                 .foregroundStyle(Color(.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var pathChip: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "folder")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color(.secondaryLabel))
-            Text(verbatim: guestDirectoryPath)
-                .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(Color(.secondaryLabel))
-                .lineLimit(1)
-                .truncationMode(.middle)
+    // MARK: - Source switch
+
+    private var sourcePicker: some View {
+        HStack(spacing: 4) {
+            ForEach(FileSource.allCases) { source in
+                let selected = model.source == source
+                Button {
+                    model.select(source: source)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: source.symbol)
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(verbatim: source.title)
+                            .font(.allo(.caption, .semibold))
+                    }
+                    .foregroundStyle(selected ? Color.white : Color(.label))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background {
+                        if selected {
+                            Capsule().fill(Tint.blue)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("files.source.\(source.rawValue)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.systemGray6)))
-        .accessibilityIdentifier("files.path")
+        .padding(4)
+        .background(Capsule().fill(Color(.tertiarySystemFill)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("files.source")
     }
 
-    private var backRow: some View {
-        Button {
-            if !components.isEmpty { components.removeLast() }
-        } label: {
+    // MARK: - Actions
+
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            actionButton(title: "New Folder", symbol: "folder.badge.plus", id: "files.newFolder") {
+                newName = ""
+                newFolderShown = true
+            }
+            actionButton(title: "New File", symbol: "doc.badge.plus", id: "files.newFile") {
+                newName = ""
+                newFileShown = true
+            }
+            actionButton(title: "Import", symbol: "square.and.arrow.down", id: "files.import") {
+                showImporter = true
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func actionButton(title: LocalizedStringKey, symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: "chevron.left")
+                Image(systemName: symbol)
                     .font(.system(size: 11, weight: .semibold))
-                Text("Back")
+                Text(title)
                     .font(.allo(.caption, .semibold))
-                Spacer(minLength: 0)
             }
             .foregroundStyle(Tint.blueText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Tint.blueSoft))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.ultraThinMaterial)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
-        }
-        .accessibilityIdentifier("files.back")
+        .accessibilityIdentifier(id)
     }
 
-    // MARK: List
+    // MARK: - Category filter
+
+    private var categoryBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(FileCategory.allCases) { category in
+                    let selected = model.category == category
+                    Button {
+                        model.select(category: category)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: category.symbol)
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(verbatim: category.title)
+                                .font(.allo(.caption2, .semibold))
+                        }
+                        .foregroundStyle(selected ? Color.white : Color(.secondaryLabel))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(selected ? Tint.blue : Color(.tertiarySystemFill)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("files.category.\(category.rawValue)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 1)
+        }
+        .accessibilityIdentifier("files.categories")
+    }
+
+    // MARK: - Path and back
+
+    private var pathBar: some View {
+        HStack(spacing: 8) {
+            if !model.currentComponents.isEmpty {
+                Button {
+                    model.goUp()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Back")
+                            .font(.allo(.caption, .semibold))
+                    }
+                    .foregroundStyle(Tint.blueText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Tint.blueSoft))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("files.back")
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Text(verbatim: model.displayPath)
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.systemGray6)))
+            .accessibilityIdentifier("files.path")
+        }
+    }
+
+    // MARK: - Error banner
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Tint.red)
+            Text(verbatim: message)
+                .font(.allo(.caption))
+                .foregroundStyle(Tint.redInk)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button {
+                model.clearError()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Tint.redInk)
+                    .padding(4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Dismiss"))
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tint.redSoft))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Tint.red.opacity(0.35), lineWidth: 0.5)
+        }
+        .accessibilityIdentifier("files.error")
+    }
+
+    // MARK: - List
+
+    private var loadingState: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity)
+            .padding(.top, 44)
+            .padding(.bottom, 44)
+            .accessibilityIdentifier("files.loading")
+    }
 
     private var fileList: some View {
         VStack(spacing: 0) {
-            ForEach(entries) { file in
+            ForEach(model.visibleEntries) { file in
                 row(file)
-                if file.id != entries.last?.id {
+                if file.id != model.visibleEntries.last?.id {
                     Divider()
                         .padding(.leading, 56)
                 }
@@ -157,49 +404,110 @@ struct FilesRoom: View {
         .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
     }
 
-    private func row(_ file: WorkspaceFile) -> some View {
-        Button {
-            if file.isDirectory {
-                components.append(file.name)
-            } else {
-                preview = file
-            }
-        } label: {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(file.iconTint.opacity(0.12))
-                    Image(systemName: file.symbol)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(file.iconTint)
-                }
-                .frame(width: 34, height: 34)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: file.name)
-                        .font(.allo(.subheadline, .medium))
-                        .foregroundStyle(Color(.label))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(verbatim: file.detail)
-                        .font(.allo(.caption2))
-                        .foregroundStyle(Color(.secondaryLabel))
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
+    private func row(_ file: FileNode) -> some View {
+        HStack(spacing: 2) {
+            Button {
                 if file.isDirectory {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color(.tertiaryLabel))
-                        .accessibilityHidden(true)
+                    model.enter(file)
+                } else {
+                    preview = file
                 }
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(file.iconTint.opacity(0.12))
+                        Image(systemName: file.symbol)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(file.iconTint)
+                    }
+                    .frame(width: 34, height: 34)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: file.name)
+                            .font(.allo(.subheadline, .medium))
+                            .foregroundStyle(Color(.label))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(verbatim: file.detail)
+                            .font(.allo(.caption2))
+                            .foregroundStyle(Color(.secondaryLabel))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    if file.isDirectory {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(.tertiaryLabel))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.leading, 12)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("files.row.\(file.name)")
+
+            Menu {
+                rowMenu(file)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("More actions"))
+            .accessibilityIdentifier("files.menu.\(file.name)")
+            .padding(.trailing, 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("files.row.\(file.name)")
+    }
+
+    @ViewBuilder private func rowMenu(_ file: FileNode) -> some View {
+        if file.canEditText {
+            Button {
+                preview = file
+            } label: {
+                Label("Edit", systemImage: "pencil")
+            }
+        }
+        Button {
+            share(file)
+        } label: {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+        Button {
+            renameNode = file
+            renameText = file.name
+        } label: {
+            Label("Rename", systemImage: "pencil")
+        }
+        Button {
+            copyNode = file
+        } label: {
+            Label("Copy…", systemImage: "doc.on.doc")
+        }
+        Button {
+            moveNode = file
+        } label: {
+            Label("Move…", systemImage: "folder")
+        }
+        Button {
+            Task { await model.copyToOtherSource(file) }
+        } label: {
+            if file.source == .iphone {
+                Label("Copy to Sandbox", systemImage: "terminal")
+            } else {
+                Label("Copy to iPhone", systemImage: "iphone")
+            }
+        }
+        Divider()
+        Button(role: .destructive) {
+            deleteNode = file
+        } label: {
+            Label("Delete", systemImage: "trash")
+        }
     }
 
     private var emptyState: some View {
@@ -213,11 +521,11 @@ struct FilesRoom: View {
             }
             .frame(width: 44, height: 44)
             .accessibilityHidden(true)
-            Text("The workspace is empty")
+            Text(verbatim: emptyTitle)
                 .font(.allo(.subheadline, .semibold))
                 .foregroundStyle(Color(.label))
                 .multilineTextAlignment(.center)
-            Text("Files the model creates in /var/poki/workspace will appear here.")
+            Text(verbatim: emptySubtitle)
                 .font(.allo(.footnote))
                 .foregroundStyle(Color(.secondaryLabel))
                 .multilineTextAlignment(.center)
@@ -229,291 +537,14 @@ struct FilesRoom: View {
         .accessibilityIdentifier("files.empty")
     }
 
-    // MARK: Reading
+    // MARK: - Sharing
 
-    private func reload() {
-        guard let root = hostWorkspace else {
-            entries = []
-            return
-        }
-        let directory = components.reduce(root) { $0.appendingPathComponent($1, isDirectory: true) }
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
-        guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: []) else {
-            entries = []
-            return
-        }
-        let directoryGuestPath = guestDirectoryPath
-        let files: [WorkspaceFile] = urls.compactMap { url in
-            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
-            // A symbolic link is listed as a plain file and never opened as a folder, so the
-            // browser stays inside this session's workspace.
-            let isDirectory = values.isDirectory == true && values.isSymbolicLink != true
-            return WorkspaceFile(
-                name: url.lastPathComponent,
-                url: url,
-                guestPath: directoryGuestPath + "/" + url.lastPathComponent,
-                isDirectory: isDirectory,
-                size: values.fileSize,
-                modified: values.contentModificationDate
-            )
-        }
-        entries = files.sorted { lhs, rhs in
-            if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-        }
-    }
-}
-
-// MARK: - File model
-
-private struct WorkspaceFile: Identifiable, Hashable {
-    var name: String
-    var url: URL
-    var guestPath: String
-    var isDirectory: Bool
-    var size: Int?
-    var modified: Date?
-
-    var id: String { url.path }
-
-    private var ext: String { url.pathExtension.lowercased() }
-
-    var symbol: String {
-        if isDirectory { return "folder.fill" }
-        if Self.imageExtensions.contains(ext) { return "photo" }
-        if ["csv", "tsv", "xls", "xlsx"].contains(ext) { return "doc.text" }
-        if Self.textExtensions.contains(ext) { return "doc.plaintext" }
-        return "doc"
-    }
-
-    var iconTint: Color {
-        if isDirectory { return Tint.blueText }
-        if Self.imageExtensions.contains(ext) { return Tint.amber }
-        if ["csv", "tsv", "xls", "xlsx"].contains(ext) { return Tint.green }
-        if Self.textExtensions.contains(ext) { return Tint.blueText }
-        return Color(.secondaryLabel)
-    }
-
-    var sizeText: String? {
-        guard !isDirectory, let size else { return nil }
-        return ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
-    }
-
-    var dateText: String? {
-        modified?.formatted(.dateTime.month(.abbreviated).day().hour().minute())
-    }
-
-    var detail: String {
-        var parts: [String] = []
-        if let sizeText { parts.append(sizeText) }
-        if let dateText { parts.append(dateText) }
-        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
-    }
-
-    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "ico"]
-    static let textExtensions: Set<String> = [
-        "txt", "md", "markdown", "py", "swift", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sh", "bash", "zsh",
-        "json", "jsonl", "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "c", "h", "cc", "cpp", "hpp",
-        "rs", "go", "java", "kt", "rb", "php", "pl", "lua", "sql", "html", "htm", "css", "scss", "xml",
-        "svg", "log", "csv", "tsv", "diff", "patch", "tex", "r", "plist", "gitignore"
-    ]
-}
-
-// MARK: - Preview sheet
-
-/// A read-only preview of one file in the workspace: up to 64 KB of UTF-8 text in a monospaced
-/// block, an image fitted to the width, or — for anything else — its name, size and path.
-private struct WorkspaceFilePreview: View {
-    let file: WorkspaceFile
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var content: PreviewContent = .loading
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 12) {
-                    Text("Preview")
-                        .font(.allo(.caption, .semibold))
-                        .foregroundStyle(Color(.secondaryLabel))
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text("Close")
-                            .font(.allo(.subheadline, .semibold))
-                            .foregroundStyle(Color(.label))
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(Color(.secondarySystemBackground)))
-                            .overlay(Capsule().strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("files.preview.close")
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: file.name)
-                        .font(Prominent.font(size: 20, relativeTo: .title3, .semibold))
-                        .foregroundStyle(Color(.label))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                    if !file.detail.isEmpty {
-                        Text(verbatim: file.detail)
-                            .font(.allo(.caption))
-                            .foregroundStyle(Color(.secondaryLabel))
-                    }
-                }
-                contentView
-            }
-            .padding(16)
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
-        .background(Color(.systemBackground).ignoresSafeArea())
-        .task(id: file.id) {
-            content = Self.load(file)
-        }
-        .accessibilityIdentifier("files.preview")
-    }
-
-    @ViewBuilder private var contentView: some View {
-        switch content {
-        case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
-        case .text(let text):
-            Text(verbatim: text)
-                .font(.system(.caption, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(.secondarySystemBackground))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
-                }
-                .accessibilityIdentifier("files.preview.text")
-        case .image(let image):
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityLabel(Text(verbatim: file.name))
-                .accessibilityIdentifier("files.preview.image")
-        case .other:
-            otherView
-        }
-    }
-
-    private var otherView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: file.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color(.secondaryLabel))
-                    .frame(width: 18)
-                Text(verbatim: file.name)
-                    .font(.allo(.subheadline, .medium))
-                    .foregroundStyle(Color(.label))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let sizeText = file.sizeText {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "internaldrive")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color(.secondaryLabel))
-                        .frame(width: 18)
-                    Text(verbatim: sizeText)
-                        .font(.allo(.caption))
-                        .foregroundStyle(Color(.secondaryLabel))
-                }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "folder")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(.secondaryLabel))
-                    .frame(width: 18)
-                Text(verbatim: file.guestPath)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(Color(.secondaryLabel))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
-        }
-        .accessibilityIdentifier("files.preview.other")
-    }
-
-    // MARK: Loading
-
-    private static let prefixBytes = 64 * 1024
-
-    private static func load(_ file: WorkspaceFile) -> PreviewContent {
-        let ext = file.url.pathExtension.lowercased()
-        if WorkspaceFile.imageExtensions.contains(ext), let image = UIImage(contentsOfFile: file.url.path) {
-            return .image(image)
-        }
-        guard let data = readPrefix(of: file.url) else {
-            return WorkspaceFile.textExtensions.contains(ext) ? .text("") : .other
-        }
-        if let text = decodeText(data, knownText: WorkspaceFile.textExtensions.contains(ext), truncated: data.count >= prefixBytes) {
-            return .text(text)
-        }
-        return .other
-    }
-
-    private static func readPrefix(of url: URL) -> Data? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
+    private func share(_ file: FileNode) {
         do {
-            return try handle.read(upToCount: prefixBytes)
+            let url = try model.exportURL(for: file)
+            shareItem = FilesShareItem(url: url)
         } catch {
-            return nil
+            model.present(error)
         }
     }
-
-    private static func decodeText(_ data: Data, knownText: Bool, truncated: Bool) -> String? {
-        if knownText {
-            if let text = String(data: data, encoding: .utf8) { return text }
-            // A prefix cut inside a multi-byte character: drop the unfinished tail and retry.
-            if truncated {
-                for drop in 1...3 where data.count > drop {
-                    if let text = String(data: data.dropLast(drop), encoding: .utf8) { return text }
-                }
-            }
-            return String(data: data, encoding: .isoLatin1)
-        }
-        // Unknown extension: show it as text only when the bytes look like UTF-8 text.
-        guard !data.contains(0) else { return nil }
-        if let text = String(data: data, encoding: .utf8) { return text }
-        if truncated {
-            for drop in 1...3 where data.count > drop {
-                if let text = String(data: data.dropLast(drop), encoding: .utf8) { return text }
-            }
-        }
-        return nil
-    }
-}
-
-private enum PreviewContent {
-    case loading
-    case text(String)
-    case image(UIImage)
-    case other
 }
