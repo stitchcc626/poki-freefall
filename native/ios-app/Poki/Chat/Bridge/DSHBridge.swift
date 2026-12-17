@@ -48,6 +48,15 @@ final class DSHBridge {
         var current: Bool
     }
 
+    /// One file or photo chosen in the DSH chat composer. Sent as base64 inside dsh.message.send;
+    /// the plugin turns images into image blocks and other files into DSH file-upload receipts.
+    struct DSHAttachment: Identifiable, Equatable, Sendable {
+        let id = UUID()
+        let name: String
+        let mediaType: String
+        let data: Data
+    }
+
     enum BridgeError: LocalizedError {
         case notConfigured
         case offline
@@ -282,7 +291,7 @@ final class DSHBridge {
     }
 
     /// One request to the DSH plugin. Every request has its own id; the response resumes the waiter.
-    func request(_ method: String, _ payload: [String: Any] = [:]) async throws -> [String: Any] {
+    func request(_ method: String, _ payload: [String: Any] = [:], timeout: TimeInterval = 15) async throws -> [String: Any] {
         guard socket != nil else { throw BridgeError.offline }
         let id = "app-" + UUID().uuidString
         let envelope: [String: Any] = ["v": 1, "type": "request", "id": id, "method": method, "payload": payload]
@@ -290,7 +299,7 @@ final class DSHBridge {
             pending[id] = continuation
             sendRaw(envelope)
             Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(max(1, timeout) * 1_000_000_000))
                 guard let self, let waiter = self.pending.removeValue(forKey: id) else { return }
                 waiter.resume(throwing: BridgeError.timedOut(method))
             }
@@ -578,15 +587,22 @@ final class DSHBridge {
         }
     }
 
-    func sendToDsh(_ text: String, sessionId: String?) async -> Bool {
+    /// Send text and/or attachments to a DSH session. Attachments travel as base64 in the same
+    /// protocol v1 request; DSH itself receives proper image/file prompt content blocks.
+    func sendToDsh(_ text: String, sessionId: String?, files: [DSHAttachment] = []) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, dshOnline else { return false }
+        guard !trimmed.isEmpty || !files.isEmpty, dshOnline else { return false }
         isSending = true
         defer { isSending = false }
         var payload: [String: Any] = ["text": trimmed, "mode": "queue"]
         if let sessionId, !sessionId.isEmpty { payload["sessionId"] = sessionId }
+        if !files.isEmpty {
+            payload["files"] = files.map { file in
+                ["name": file.name, "mediaType": file.mediaType, "data": file.data.base64EncodedString()]
+            }
+        }
         do {
-            _ = try await request("dsh.message.send", payload)
+            _ = try await request("dsh.message.send", payload, timeout: files.isEmpty ? 15 : 45)
             lastError = nil
             await refreshSessions()
             return true

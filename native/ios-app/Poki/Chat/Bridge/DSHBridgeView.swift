@@ -1,4 +1,7 @@
+import PhotosUI
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
 /// The DSH Bridge workspace. Embedded in the fourth shell tab it is the chat itself: a compact
 /// session header, the selected DSH session's messages, and a composer that sends to DSH. Settings
@@ -16,7 +19,17 @@ struct DSHBridgeView: View {
     @State private var showSettings = false
     @State private var isCreating = false
     @State private var autoConnectTried = false
+    @State private var pendingFiles: [DSHBridge.DSHAttachment] = []
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var showPhotoPicker = false
+    @State private var showFilePicker = false
+    @State private var attachmentError: String?
+    @State private var readingAttachments = false
     @FocusState private var inputFocused: Bool
+
+    private let maxFileBytes = 5 * 1024 * 1024
+    private let maxTotalFileBytes = 7 * 1024 * 1024
+    private let maxFileCount = 6
 
     var body: some View {
         Group {
@@ -54,6 +67,21 @@ struct DSHBridgeView: View {
             DSHBridgeSettingsSheet()
                 .environment(chat)
                 .presentationDetents([.large])
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 4, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            Task { await loadPhotos(items) }
+        }
+        .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): for url in urls { loadFile(url) }
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError {
+                    attachmentError = error.localizedDescription
+                }
+            }
         }
         .task {
             bridge.bind(chat: chat)
@@ -428,12 +456,111 @@ struct DSHBridgeView: View {
     // MARK: Composer and send state
 
     private var canSend: Bool {
-        bridge.dshOnline && !sending && !bridge.isSending && !selectedIsRunning
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return bridge.dshOnline && !sending && !bridge.isSending && !selectedIsRunning
+            && !readingAttachments && (hasText || !pendingFiles.isEmpty)
+    }
+
+    private var pendingFilesStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(pendingFiles) { file in
+                    HStack(spacing: 6) {
+                        Image(systemName: file.mediaType.hasPrefix("image/") ? "photo" : "doc.text")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: file.name)
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                            Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color(.secondaryLabel))
+                        }
+                        Button {
+                            pendingFiles.removeAll { $0.id == file.id }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(Color(.secondaryLabel))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Remove attachment"))))
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color(.separator).opacity(0.16), lineWidth: 0.5)
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .frame(maxHeight: 54)
+    }
+
+    private var attachmentErrorBar: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(Color.orange)
+            Text(verbatim: attachmentError ?? "")
+                .font(.allo(.caption))
+                .foregroundStyle(Color(.label))
+            Spacer(minLength: 4)
+            Button {
+                attachmentError = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(.secondaryLabel))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Dismiss"))))
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var attachButton: some View {
+        Menu {
+            Button {
+                showPhotoPicker = true
+            } label: {
+                Label(AppLocalization.text(LocalizedStringResource("Photo Library")), systemImage: "photo.on.rectangle")
+            }
+            Button {
+                showFilePicker = true
+            } label: {
+                Label(AppLocalization.text(LocalizedStringResource("File")), systemImage: "doc")
+            }
+        } label: {
+            Group {
+                if readingAttachments {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "paperclip")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color(.label))
+                }
+            }
+            .frame(width: 36, height: 36)
+            .background(Color(.secondarySystemFill), in: Circle())
+        }
+        .disabled(sending || bridge.isSending || readingAttachments)
+        .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Add attachment"))))
+        .accessibilityIdentifier("dsh.detail.attach")
     }
 
     private var composer: some View {
         VStack(spacing: 6) {
+            if !pendingFiles.isEmpty {
+                pendingFilesStrip
+            }
+            if let attachmentError {
+                attachmentErrorBar
+            }
             if !bridge.dshOnline {
                 Text(verbatim: AppLocalization.text(LocalizedStringResource("Tap Settings to check the address, port and token, then connect.")))
                     .font(.allo(.caption2))
@@ -441,7 +568,8 @@ struct DSHBridgeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
             }
-            HStack(alignment: .bottom, spacing: 9) {
+            HStack(alignment: .bottom, spacing: 7) {
+                attachButton
                 TextField("Message DSH…", text: $draft, axis: .vertical)
                     .font(.allo(.callout))
                     .lineLimit(1...4)
@@ -569,12 +697,85 @@ struct DSHBridgeView: View {
         return nil
     }
 
+    private func compressedJPEG(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat) -> Data? {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1, maxDimension / max(size.width, size.height))
+        let target = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: target, format: format)
+        let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
+        return resized.jpegData(compressionQuality: quality)
+    }
+
+    private func addAttachment(name: String, mediaType: String, data: Data) {
+        guard !data.isEmpty else {
+            attachmentError = AppLocalization.text(LocalizedStringResource("The selected file is empty."))
+            return
+        }
+        guard data.count <= maxFileBytes else {
+            attachmentError = AppLocalization.text(LocalizedStringResource("Files must be 5 MB or smaller."))
+            return
+        }
+        guard pendingFiles.count < maxFileCount else {
+            attachmentError = AppLocalization.text(LocalizedStringResource("You can attach up to 6 files."))
+            return
+        }
+        let total = pendingFiles.reduce(0) { $0 + $1.data.count } + data.count
+        guard total <= maxTotalFileBytes else {
+            attachmentError = AppLocalization.text(LocalizedStringResource("Attachments are too large together (max 7 MB)."))
+            return
+        }
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeName = String((clean.isEmpty ? "attachment" : clean).prefix(120))
+        pendingFiles.append(DSHBridge.DSHAttachment(name: safeName, mediaType: mediaType, data: data))
+        attachmentError = nil
+    }
+
+    private func loadFile(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            attachmentError = AppLocalization.text(LocalizedStringResource("Could not read the selected file."))
+            return
+        }
+        let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        addAttachment(name: url.lastPathComponent, mediaType: type, data: data)
+    }
+
+    private func loadPhotos(_ items: [PhotosPickerItem]) async {
+        readingAttachments = true
+        defer { readingAttachments = false }
+        for (index, item) in items.enumerated() {
+            do {
+                guard let original = try await item.loadTransferable(type: Data.self) else { continue }
+                var data = original
+                var mediaType = item.supportedContentTypes.first?.preferredMIMEType ?? "image/jpeg"
+                if let image = UIImage(data: original), let jpeg = compressedJPEG(image, maxDimension: 1600, quality: 0.72) {
+                    data = jpeg
+                    mediaType = "image/jpeg"
+                }
+                let stamp = Int(Date().timeIntervalSince1970)
+                let name = "photo-" + String(stamp) + "-" + String(index + 1) + (mediaType == "image/png" ? ".png" : ".jpg")
+                addAttachment(name: name, mediaType: mediaType, data: data)
+            } catch {
+                attachmentError = AppLocalization.text(LocalizedStringResource("Could not read the selected photo."))
+            }
+        }
+    }
+
     private func sendDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, bridge.dshOnline, !sending, !bridge.isSending, !selectedIsRunning else { return }
+        let files = pendingFiles
+        guard (!text.isEmpty || !files.isEmpty), bridge.dshOnline, !sending, !bridge.isSending,
+              !selectedIsRunning, !readingAttachments else { return }
         sending = true
         sendError = nil
+        attachmentError = nil
         draft = ""
+        pendingFiles = []
         Task {
             // Resolve the target first: selecting a session restarts the session loop and must not
             // race the optimistic bubble, which is inserted only once the target is known.
@@ -582,11 +783,14 @@ struct DSHBridgeView: View {
                 pendingMessage = nil
                 sending = false
                 draft = text
+                pendingFiles = files
                 sendError = bridge.lastError ?? AppLocalization.text(LocalizedStringResource("No DSH session is available to send to."))
                 return
             }
-            pendingMessage = PendingDSHMessage(text: text, startedAt: Date(), state: .sending)
-            let ok = await bridge.sendToDsh(text, sessionId: target)
+            let attachmentsLine = files.isEmpty ? "" : files.map { "📎 " + $0.name }.joined(separator: "\n")
+            let bubbleText = [text, attachmentsLine].filter { !$0.isEmpty }.joined(separator: "\n")
+            pendingMessage = PendingDSHMessage(text: bubbleText, startedAt: Date(), state: .sending)
+            let ok = await bridge.sendToDsh(text, sessionId: target, files: files)
             if ok {
                 if var pending = pendingMessage {
                     pending.state = .sent
@@ -600,6 +804,7 @@ struct DSHBridgeView: View {
                 pendingMessage = nil
                 sending = false
                 draft = text
+                pendingFiles = files
                 sendError = bridge.lastError ?? AppLocalization.text(LocalizedStringResource("The last message could not be sent."))
             }
         }
