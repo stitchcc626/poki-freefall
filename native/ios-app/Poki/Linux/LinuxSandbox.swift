@@ -60,6 +60,13 @@ actor LinuxSandbox {
     private var slotWaiters: [CheckedContinuation<Void, Never>] = []
     /// session -> (command id -> guest pid; 0 until the spawn reports one)
     private var inflight: [String: [UUID: Int32]] = [:]
+    /// Bumped by `cancel(session:)`. A command that had not yet spawned when its session was
+    /// cancelled sees the change after it gets its slot and returns at once, instead of starting
+    /// after the Stop.
+    private var cancelEpoch: [String: Int] = [:]
+    /// Command ids cancelled before their spawn reported a pid: `recordPid` kills them as soon as
+    /// it hears the pid (`cancel` could only kill pids it already knew).
+    private var cancelledIDs: Set<UUID> = []
 
     private init() {}
 
@@ -120,6 +127,7 @@ actor LinuxSandbox {
         timeout: TimeInterval = 300,
         onLine: (@Sendable (String) -> Void)? = nil
     ) async -> LinuxCommandResult {
+        let epoch = cancelEpoch[session, default: 0]
         do {
             try await prepare()
         } catch {
@@ -129,6 +137,10 @@ actor LinuxSandbox {
 
         await acquireSlot()
         defer { releaseSlot() }
+        // The owner stopped the task while this command waited for prepare or a slot: do not start it.
+        guard cancelEpoch[session, default: 0] == epoch else {
+            return LinuxCommandResult(output: "Error: Command cancelled", exitCode: -1, timedOut: false)
+        }
 
         let commandID = UUID()
         inflight[session, default: [:]][commandID] = 0
@@ -147,6 +159,7 @@ actor LinuxSandbox {
             }
         )
 
+        cancelledIDs.remove(commandID)
         if inflight[session]?.removeValue(forKey: commandID) != nil,
            inflight[session]?.isEmpty == true {
             inflight[session] = nil
@@ -159,15 +172,24 @@ actor LinuxSandbox {
     private func recordPid(_ pid: Int32, session: String, id: UUID) {
         guard inflight[session]?[id] != nil else { return }
         inflight[session]?[id] = pid
+        // Cancelled while the process was being created: `cancel` saw pid 0, so kill it here.
+        if cancelledIDs.contains(id) {
+            ISHShellExecutor.killProcessGroup(pid)
+        }
     }
 
     // MARK: - Cancellation
 
-    /// Kills every in-flight command process group for `session`.
+    /// Kills every in-flight command process group for `session`, and keeps any command of the
+    /// session that is still starting (no pid yet) from running once it reports one.
     func cancel(session: String) {
+        cancelEpoch[session, default: 0] += 1
         guard let entries = inflight[session] else { return }
-        for (_, pid) in entries where pid > 0 {
-            ISHShellExecutor.killProcessGroup(pid)
+        for (id, pid) in entries {
+            cancelledIDs.insert(id)
+            if pid > 0 {
+                ISHShellExecutor.killProcessGroup(pid)
+            }
         }
     }
 

@@ -38,6 +38,8 @@ struct ChatEntry: Identifiable, Equatable, Codable {
         case browser(BrowserVisit)
         /// A finished task's choices in their app's look (finish_task's card).
         case card(ResultCard)
+        /// One command the model ran in the Linux sandbox: its live output while it runs, how it ended after.
+        case sandbox(SandboxCommand)
     }
     let id: UUID
     var kind: Kind
@@ -532,7 +534,14 @@ final class ChatModel {
         sessionID = session.id
         calls = session.calls
         restoredSession = session
-        entries = session.entries.isEmpty ? greeting : session.entries
+        // A sandbox command saved while still running was cut off with the app: it comes back interrupted.
+        var restored = session.entries
+        for i in restored.indices {
+            guard case .sandbox(var command) = restored[i].kind else { continue }
+            command.normalizeForRestore()
+            restored[i].kind = .sandbox(command)
+        }
+        entries = restored.isEmpty ? greeting : restored
     }
 
     /// Opens a saved in-app conversation again. The words come back; the model starts with what is on
@@ -1531,6 +1540,8 @@ final class ChatModel {
         task?.cancel()
         // A question waiting for its answer holds the task: it ends unanswered.
         endQuestion(nil)
+        // Sandbox commands stop now: their guest processes are killed and their cards say cancelled.
+        stopSandboxCommands()
         // A browser step waiting for a page or for the owner ends too.
         PokiBrowser.shared.taskStopped()
         answerContext(nil)
@@ -1923,10 +1934,26 @@ final class ChatModel {
                   !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return PokiCore.ToolAnswer(text: "shell needs a nonempty command.", jpeg: nil, isError: true)
             }
-            // timeout_ms is in milliseconds; the sandbox takes seconds, clamped to 1...1800, default 300.
-            let requested = (args["timeout_ms"] as? NSNumber)?.doubleValue ?? 300
+            // timeout_ms is in milliseconds; the sandbox takes seconds, clamped to 1...1800, default 300_000 ms.
+            let requested = (args["timeout_ms"] as? NSNumber)?.doubleValue ?? 300_000
             let timeout = min(max(requested / 1000, 1), 1800)
-            let result = await LinuxSandbox.shared.run(session: session, command: command, timeout: timeout)
+            let record = SandboxCommand(command: command, startedAt: Date())
+            let entry = ChatEntry(.sandbox(record))
+            entries.append(entry)
+            // The executor calls onLine from its reader threads, once per line. Lines gather there and reach
+            // the main thread in short batches (SandboxLineBuffer), so a chatty command redraws its card and
+            // saves the conversation some twelve times a second instead of once per line.
+            let buffer = SandboxLineBuffer { [weak self] lines in
+                self?.appendSandboxLines(lines, entry: entry.id, session: session)
+            }
+            let result = await LinuxSandbox.shared.run(session: session, command: command, timeout: timeout) { line in
+                buffer.append(line)
+            }
+            // Whatever the buffer still holds goes in before the end is written; a Stop that came first has
+            // already marked the card cancelled, and finishSandbox leaves that status alone.
+            let ended = Date()
+            appendSandboxLines(buffer.drain(), entry: entry.id, session: session)
+            finishSandbox(entry.id, session: session, result: result, endedAt: ended)
             return PokiCore.ToolAnswer(text: result.output, jpeg: nil, isError: result.exitCode != 0 || result.timedOut)
         case "screen_history":
             return PokiCore.ToolAnswer(text: "This tool is not available. Ask through personal_context when the owner lets you.", jpeg: nil, isError: true)
@@ -2275,6 +2302,49 @@ final class ChatModel {
     private func markDelivered(_ id: UUID) {
         guard let i = entries.firstIndex(where: { $0.id == id }), case .you(let text, false) = entries[i].kind else { return }
         entries[i].kind = .you(text, delivered: true)
+    }
+
+    // MARK: Sandbox commands
+
+    /// Adds a running sandbox command's newest lines to its entry in one batch: one write of `entries`
+    /// redraws the card and saves the conversation, however many lines arrived. Nothing is written into
+    /// another conversation, or after the entry has left it.
+    private func appendSandboxLines(_ lines: [String], entry id: UUID, session: String) {
+        guard !lines.isEmpty, sessionID == session, let i = entries.firstIndex(where: { $0.id == id }),
+              case .sandbox(var command) = entries[i].kind else { return }
+        for line in lines { command.appendLine(line) }
+        entries[i].kind = .sandbox(command)
+    }
+
+    /// Writes how a sandbox command's run ended into its entry. A Stop that came first made the entry
+    /// `.cancelled`: the run returning afterwards only fills in an end time it did not have, and never
+    /// turns the card into succeeded or failed.
+    private func finishSandbox(_ id: UUID, session: String, result: LinuxCommandResult, endedAt: Date) {
+        guard sessionID == session, let i = entries.firstIndex(where: { $0.id == id }),
+              case .sandbox(var command) = entries[i].kind else { return }
+        if command.status == .cancelled {
+            if command.endedAt == nil { command.endedAt = endedAt }
+            if command.duration == nil { command.duration = endedAt.timeIntervalSince(command.startedAt) }
+        } else {
+            let status: SandboxCommand.Status = result.timedOut ? .timedOut : (result.exitCode == 0 ? .succeeded : .failed)
+            command.finish(status: status, exitCode: result.exitCode,
+                           duration: endedAt.timeIntervalSince(command.startedAt), endedAt: endedAt)
+        }
+        entries[i].kind = .sandbox(command)
+    }
+
+    /// Stops this conversation's sandbox commands now: their guest processes are killed, and every card
+    /// still running is marked cancelled at once with the time it ran, so the chat never shows a command
+    /// working after the owner pressed Stop.
+    private func stopSandboxCommands() {
+        let session = sessionID
+        Task { await LinuxSandbox.shared.cancel(session: session) }
+        let ended = Date()
+        for i in entries.indices {
+            guard case .sandbox(var command) = entries[i].kind, command.isRunning else { continue }
+            command.finish(status: .cancelled, exitCode: -1, duration: ended.timeIntervalSince(command.startedAt), endedAt: ended)
+            entries[i].kind = .sandbox(command)
+        }
     }
 
     // MARK: Screenshots
@@ -2651,4 +2721,65 @@ enum Haptics {
     static func sent() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func received() { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6) }
     static func done() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+}
+
+/// Collects a running sandbox command's output lines from the executor's reader threads and hands them
+/// to the main thread in short batches: the first line goes out at once, then at most one batch every
+/// `interval`, so a chatty command does not redraw its card and save the conversation once per line.
+private final class SandboxLineBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    private var scheduled = false
+    private var stopped = false
+    private var lastDelivery = Date.distantPast
+    private let interval: TimeInterval
+    private let deliver: @MainActor ([String]) -> Void
+
+    init(interval: TimeInterval = 0.08, deliver: @escaping @MainActor ([String]) -> Void) {
+        self.interval = interval
+        self.deliver = deliver
+    }
+
+    /// Called on the executor's reader thread for every line. Only one flush is scheduled at a time; it
+    /// runs on the main queue and takes whatever has arrived by then.
+    func append(_ line: String) {
+        lock.lock()
+        if stopped { lock.unlock(); return }
+        lines.append(line)
+        let delay = max(0, interval - Date().timeIntervalSince(lastDelivery))
+        let needsTimer = !scheduled
+        if needsTimer { scheduled = true }
+        lock.unlock()
+        guard needsTimer else { return }
+        if delay <= 0 {
+            DispatchQueue.main.async { [weak self] in self?.flush() }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + min(delay, interval)) { [weak self] in self?.flush() }
+        }
+    }
+
+    /// Hands over the lines gathered so far. Runs on the main thread (the timer's main-queue block),
+    /// where calling the main-actor delivery directly keeps batches in order.
+    private func flush() {
+        lock.lock()
+        scheduled = false
+        let batch = lines
+        lines.removeAll(keepingCapacity: true)
+        lastDelivery = Date()
+        let finished = stopped
+        lock.unlock()
+        guard !finished, !batch.isEmpty else { return }
+        MainActor.assumeIsolated { deliver(batch) }
+    }
+
+    /// Stops taking lines and returns the ones not delivered yet, for the caller to apply before the
+    /// command's final status. Called on the main thread when `run` returns or the task stops.
+    func drain() -> [String] {
+        lock.lock()
+        stopped = true
+        let batch = lines
+        lines.removeAll()
+        lock.unlock()
+        return batch
+    }
 }

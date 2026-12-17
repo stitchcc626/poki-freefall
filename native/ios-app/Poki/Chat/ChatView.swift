@@ -70,6 +70,10 @@ struct ChatView: View {
     /// The page's height, for how far your first words rise.
     @State private var pageHeight: CGFloat = 0
     @State private var shownCache = ShownEntriesCache()
+    /// The floating tab bar's selected tab (Chat / Console / Files).
+    @State private var shellTab: ChatShellTab = .chat
+    /// The sandbox command whose detail sheet is open.
+    @State private var sandboxDetail: SandboxCommand?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.coveredByDrawer) private var coveredByDrawer
@@ -144,7 +148,7 @@ struct ChatView: View {
     }
 
     var body: some View {
-        chatContent
+        shellContent
             .environment(\.bearCovered, bearCovered || customizationOpen)
             .fullScreenCover(isPresented: $customizationOpen) {
                 BearCustomizationView()
@@ -152,58 +156,52 @@ struct ChatView: View {
             }
     }
 
-    @ViewBuilder private var chatContent: some View {
+    /// The sandbox commands of this conversation, for the Console room.
+    private var sandboxCommands: [SandboxCommand] {
+        chat.entries.compactMap { entry in
+            if case .sandbox(let command) = entry.kind { return command }
+            return nil
+        }
+    }
+
+    /// The Muse-style shell around the chat: a floating header over every tab, the chat's composer and
+    /// the floating tab bar (Chat / Console / Files) under it, and the Console and Files rooms in place
+    /// of the chat while they are selected. The chat stays mounted, as it does under a room above it.
+    @ViewBuilder private var shellContent: some View {
         let status = PokiStatus.current(model: model, chat: chat)
         let home = isGreeting
-        // The Duo's left pane can inherit a leading inset from the unfolded display.
-        let homeEdges: Edge.Set = home && openThreads != nil && !coveredByDrawer && inDuoSplitView
-            ? .leading : []
-        ZStack {
-            // The empty home page mounts no transcript (main #679): its scroll view and tracking cost
-            // time on every launch and keystroke for nothing on screen.
-            if !home {
-                ChatTranscript(entries: shown, jump: searchJump,
-                               onSearchJumpApplied: onSearchJumpApplied, typing: chat.awaitingModel, canRetry: chat.canRetry, retry: chat.retry, session: chat.sessionID,
-                               live: live, waiting: !model.approvals.isEmpty || sampleScene == "approval" || chat.demoAsk != nil || chat.contextAsk != nil,
-                               handedOver: model.handoffText != nil || sampleScene == "handoff",
-                               plan: chat.planSteps, app: sampleScene == nil ? chat.taskApp : ChatModel.Sample.app(sampleScene),
-                               shot: shot, rise: reduceMotion || !(sampleScene == nil || sampleScene == "demo") ? nil : rise,
-                               waitingQuestion: chat.waitingQuestion?.id, answer: { chat.answer($0, picked: true) }, otherAnswer: { writing = true },
-                               cardActions: cardActions) {
-                    if let hint = currentSetupHint {
-                        SetupHintLine(hint: hint, openSetupStep: openSetupStep, openSetup: openSetup, openModel: openModel)
+        ZStack(alignment: .bottom) {
+            chatContent
+                .opacity(shellTab == .chat ? 1 : 0)
+                .allowsHitTesting(shellTab == .chat)
+                .accessibilityHidden(shellTab != .chat)
+            if shellTab != .chat {
+                Group {
+                    switch shellTab {
+                    case .console:
+                        ConsoleRoom(commands: sandboxCommands, sessionTitle: nil, showDetail: { sandboxDetail = $0 })
+                    case .files:
+                        FilesRoom(sessionID: chat.sessionID)
+                    case .chat:
+                        EmptyView()
                     }
-                    LiveVoiceTranscript(voice: voice)
                 }
+                .transition(.opacity)
             }
-            // The home page stays in the tree while the conversation is in front, neither seen nor
-            // touched, so a new conversation brings it back on the same animation.
-            HomePage(home: home, writing: writing || composerSettingsPresented, rise: flightRise, sessionStore: sessionStore, shortcutStore: shortcutStore,
-                     pick: { model.prepareForTask(); chat.setDraftActivity(true); draft.wrappedValue = $0; writing = true }) {
-                if home, let update { UpdatePill(version: update, open: openUpdates) }
-                if home, let hint = homeHint {
-                    SetupHintLine(hint: hint, openSetupStep: openSetupStep, openSetup: openSetup, openModel: openModel,
-                                  openAgents: openAgents, openUpdates: openUpdates)
-                }
-            }
-            .allowsHitTesting(home)
-            .accessibilityHidden(!home)
         }
-        .contentShape(.rect)
-        .gesture(TapGesture().onEnded { if adding { adding = false } else { writing = false } }, isEnabled: writing || adding)
-        .opacity(bare ? 0 : 1)
-        // The conversation passes under the top bar's floating controls through the system's soft
-        // scroll edge (`topBar`), with no line under them.
+        .animation(.easeInOut(duration: 0.15), value: shellTab)
+        .background { HomeBackdrop(home: home, working: busy, frozen: bare, paused: writing) }
         .topBar {
             if !bare {
-                ChatTopBar(status: status, home: home, busy: busy, openThreads: openThreads,
-                           newConversation: { if home { restarts += 1 } else { chat.newConversation() } },
-                           openDetails: tapPoki, openModel: openModel, openCustomization: openCustomization)
+                ChatHeaderBar(status: status, home: home, busy: busy, openThreads: openThreads,
+                              newConversation: { if home { restarts += 1 } else { chat.newConversation() } },
+                              openDetails: tapPoki, openModel: openModel, openCustomization: openCustomization)
                     .logStartupAppearance(.topBar)
             }
         }
         .bottomBar(softEdge: true) {
             if !bare { VStack(spacing: 8) {
+                if shellTab == .chat {
                 asks
                 if chat.waitingForSplitView {
                     Label(ActivityWords.local("Waiting for Split View"), systemImage: "rectangle.split.2x1")
@@ -241,10 +239,69 @@ struct ChatView: View {
                                   openModel: openModel, onDraftActivityChanged: { chat.setDraftActivity($0) },
                                   noticeHeight: max(120, pageHeight * 0.6))
                     .logStartupAppearance(.composer)
+                }
+                if !writing {
+                    ShellTabBar(selected: $shellTab)
+                        .transition(.opacity)
+                }
             }
             .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 10)
             .frame(maxWidth: 720) }
         }
+        .animation(.easeInOut(duration: 0.2), value: writing)
+        .onChange(of: shellTab) { _, tab in
+            if tab != .chat { writing = false; adding = false }
+        }
+        .onChange(of: chat.sessionID) { _, _ in
+            shellTab = .chat
+            sandboxDetail = nil
+        }
+        .sheet(item: $sandboxDetail) { command in
+            SandboxCommandDetail(command: command)
+                .presentationDetents([.large])
+        }
+    }
+
+    @ViewBuilder private var chatContent: some View {
+        let status = PokiStatus.current(model: model, chat: chat)
+        let home = isGreeting
+        // The Duo's left pane can inherit a leading inset from the unfolded display.
+        let homeEdges: Edge.Set = home && openThreads != nil && !coveredByDrawer && inDuoSplitView
+            ? .leading : []
+        ZStack {
+            // The empty home page mounts no transcript (main #679): its scroll view and tracking cost
+            // time on every launch and keystroke for nothing on screen.
+            if !home {
+                ChatTranscript(entries: shown, jump: searchJump,
+                               onSearchJumpApplied: onSearchJumpApplied, typing: chat.awaitingModel, canRetry: chat.canRetry, retry: chat.retry, session: chat.sessionID,
+                               live: live, waiting: !model.approvals.isEmpty || sampleScene == "approval" || chat.demoAsk != nil || chat.contextAsk != nil,
+                               handedOver: model.handoffText != nil || sampleScene == "handoff",
+                               plan: chat.planSteps, app: sampleScene == nil ? chat.taskApp : ChatModel.Sample.app(sampleScene),
+                               shot: shot, rise: reduceMotion || !(sampleScene == nil || sampleScene == "demo") ? nil : rise,
+                               waitingQuestion: chat.waitingQuestion?.id, answer: { chat.answer($0, picked: true) }, otherAnswer: { writing = true },
+                               cardActions: cardActions, showConsole: { shellTab = .console }, showSandboxDetail: { sandboxDetail = $0 }) {
+                    if let hint = currentSetupHint {
+                        SetupHintLine(hint: hint, openSetupStep: openSetupStep, openSetup: openSetup, openModel: openModel)
+                    }
+                    LiveVoiceTranscript(voice: voice)
+                }
+            }
+            // The home page stays in the tree while the conversation is in front, neither seen nor
+            // touched, so a new conversation brings it back on the same animation.
+            HomePage(home: home, writing: writing || composerSettingsPresented, rise: flightRise, sessionStore: sessionStore, shortcutStore: shortcutStore,
+                     pick: { model.prepareForTask(); chat.setDraftActivity(true); draft.wrappedValue = $0; writing = true }) {
+                if home, let update { UpdatePill(version: update, open: openUpdates) }
+                if home, let hint = homeHint {
+                    SetupHintLine(hint: hint, openSetupStep: openSetupStep, openSetup: openSetup, openModel: openModel,
+                                  openAgents: openAgents, openUpdates: openUpdates)
+                }
+            }
+            .allowsHitTesting(home)
+            .accessibilityHidden(!home)
+        }
+        .contentShape(.rect)
+        .gesture(TapGesture().onEnded { if adding { adding = false } else { writing = false } }, isEnabled: writing || adding)
+        .opacity(bare ? 0 : 1)
         .background { HomeBackdrop(home: home, working: busy, frozen: bare, paused: writing) }
         .overlayPreferenceValue(PicturePlaceKey.self) { anchors in
             GeometryReader { proxy in
@@ -809,6 +866,10 @@ struct ChatTranscript<Footer: View>: View {
     var otherAnswer: () -> Void = {}
     /// What a result card can do here; nil where the conversation is only shown.
     var cardActions: ResultCardActions? = nil
+    /// The chat card's "View full output in Console": switches the shell to the Console room.
+    var showConsole: () -> Void = {}
+    /// Opens a sandbox command's detail sheet.
+    var showSandboxDetail: (SandboxCommand) -> Void = { _ in }
     @ViewBuilder var footer: () -> Footer
 
     /// Your first message is all there is: its bubble rises from the message field, and Poki's dots
@@ -1084,6 +1145,10 @@ struct ChatTranscript<Footer: View>: View {
         case .card(let card):
             ResultCardView(entry: entry.id, card: card, chosen: entry.chosen, actions: cardActions)
                 .padding(.vertical, 4)
+                .transition(PlanMotion.stepTransition)
+        case .sandbox(let command):
+            SandboxCommandCard(command: command, context: .chat, showConsole: showConsole, showDetail: { showSandboxDetail(command) })
+                .padding(.top, item.startsRun ? 6 : 0)
                 .transition(PlanMotion.stepTransition)
         }
     }

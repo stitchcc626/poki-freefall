@@ -512,6 +512,10 @@ enum ConversationSearchIndex {
         case .card(let card):
             // Index the user-visible app and item titles, not action templates or opaque fields.
             return ([card.app] + card.items.map(\.title)).joined(separator: " ")
+        case .sandbox(let command):
+            // The command and what it printed (a prefix only: the transcript may be long).
+            return [command.command, String(ANSIText.plain(command.output).prefix(2000))]
+                .filter { !$0.isEmpty }.joined(separator: " ")
         case .time, .note:
             return nil
         }
@@ -523,6 +527,7 @@ enum ConversationSearchIndex {
         case .request(_, let from): return .agent(from)
         case .poki, .question: return .poki
         case .plan, .step, .note, .card: return .task
+        case .sandbox: return .task
         case .browser: return .browser
         case .time: return nil
         }
