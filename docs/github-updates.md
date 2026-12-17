@@ -48,6 +48,18 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 4 — 自定义供应商决策模型 + 更新包本地缓存）
+
+### 3.0 build 4（Decisions 列出自定义供应商模型 + 已验证 IPA 缓存复用）
+- 代码推送：`main` = `e7c65a7`（`feat(models,updates): decision models for custom providers, cached verified update IPAs (3.0 build 4)`）；tag `app-3.0-beta.4` 指向 `e7c65a7`；GitHub 与 Gitee 均已推送 main 与 tag。
+- 决策模型根因：`ModelUses.ProviderRef.uses` 对 `.custom` 只有 `[.chat, .voice]`；`ModelPicks.groups` 对自定义供应商 `case .decision: items = []`；`AccountDecisions.canDecide(.custom)` 为 false。于是 Models › Decisions 只显示 Third-Party API 的一个已配置项（`gpt-6-luna`），而聊天列表（`ModelCatalog.all(.custom)`）含 OpenCode Go 合并目录中的 `jev-1.14` 等。线上实测：`https://opencode.ai/zen/go/v1/models` 与 `https://opencode.ai/inference/go/v1/models` 均返回 37 个（30 chat / 4 decision / 3 embedding）；decision = `jev-1.14`、`gemini-decision-1`、`gpt-6-luna-decision`、`gemini-decision-2`。
+- 决策模型修复：`uses` 加 `.decision`；`groups` 为自定义供应商生成决策项（`AccountDecisions.models(.custom)` 中属于该供应商且已勾选的模型）；`DecisionOffers.offered(.custom)` 默认勾选 id 含 `decision` 或 `jev` 的自定义模型；`canDecide` 允许 `.custom`；`AccountDecisions.decider` 新增 `.custom` 分支与 `askCustom`（该供应商主地址 + Key，经 pi `completeSimple`）。
+- 更新包缓存：`desktop/core/src/release.rs` `fetch_with` 为通过 SHA256SUMS 的 IPA 同目录写 `<ipa>.sha256` 旁路；后续同 tag 的 fetch 若旁路与文件 SHA-256 一致，直接返回缓存（不联网取 SHA256SUMS、不重下 IPA）；文件缺失/不匹配时删除旁路重下；新增测试 `verified_ipa_is_cached_for_version_switching_without_network`。`cargo test -p poki-setup-core --no-default-features release::tests` → 20 passed, 0 failed。
+- 构建：launcher 重建（`libpoki_launcher.a`，1m01s）；xcodebuild → **BUILD SUCCEEDED**；IPA 主 App 与 Widget 均 3.0 (4)，无签名，主二进制 230,803,032 字节；包内 `alpine-rootfs.zip`、`libvdso.so.elf` 仍在；二进制含 `jev-1.14` 4 处、`askCustom` 8 处、`checksum_sidecar` 2 处；`ReleaseNotes.json` 10 个版本，最新 `app-3.0-beta.4`。
+- GitHub Release（匿名 API）：`app-3.0-beta.4`，`prerelease=true`；资产 `Poki-external-3.0-4.ipa`（109,319,837 字节）与 `SHA256SUMS`（90 字节）。
+- Gitee Release（匿名 API）：`app-3.0-beta.4`，`prerelease=true`；资产 `Poki-external-3.0-4.ipa.part1`（60,000,000 字节）、`part2`（49,319,837 字节）、`SHA256SUMS`。
+- 未实测项（无真机环境）：自定义供应商决策模型在真机上的实际请求（OpenAI 兼容端点对 PromptDecider 文本 JSON 的回答质量）、切换版本命中本地缓存的实际 UI 路径；其余见前。
+
 ## 验证记录（2026-12-17，3.0 build 3 — 内置 Linux 沙箱）
 
 ### 3.0 build 3（iSH-ARM64 Alpine 沙箱 + shell 工具 + 拒答重试 + GPLv3 许可说明）

@@ -302,3 +302,12 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 版本：`MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 3`，产物 `output/Poki-external-3.0-3.ipa`（109,320,562 字节，SHA-256 `576f22c6…bde485`）；GitHub/Gitee `app-3.0-beta.3` 已发布。
 - 详细实施/验证与未实测项见 `docs/nanomuse-port-4-implementation.md`。
 
+
+## 19. 自定义供应商决策模型 + 更新包本地缓存（3.0 build 4）
+
+- 决策模型（Models › Decisions）：
+  - 根因：`ModelUses.ProviderRef.uses` 对 `.custom` 仅 `[.chat, .voice]`，`ModelPicks.groups` 对自定义供应商 `case .decision: items = []`，`AccountDecisions.canDecide(.custom)` 为 false → 选择器只有 Third-Party API 那个已配置模型（`gpt-6-luna`），怎么刷新都不会出现 `jev-1.14`。
+  - 修复：`uses` 加 `.decision`；`groups` 为自定义供应商生成决策项（该供应商且已勾选的模型）；`DecisionOffers.offered(.custom)` 默认勾选 id 含 `decision` 或 `jev` 的模型（OpenCode Go：`jev-1.14` / `gpt-6-luna-decision` / `gemini-decision-1` / `gemini-decision-2`）；`canDecide` 允许 `.custom`；`AccountDecisions.decider` 新增 `.custom` 分支与 `askCustom`（主地址 + Key，经 pi `completeSimple`）。
+- 更新包缓存（`desktop/core/src/release.rs`）：`fetch_with` 为通过 SHA256SUMS 校验的 IPA 写 `<ipa>.sha256` 旁路文件；后续同 tag 的 fetch 若旁路与文件 SHA-256 一致，直接返回缓存（不联网取 SHA256SUMS、不重新下载）；下载/校验失败时删除旁路；新增单测 `verified_ipa_is_cached_for_version_switching_without_network`（release 测试 20 passed）。
+- 版本：`CURRENT_PROJECT_VERSION = 4`；产物 `output/Poki-external-3.0-4.ipa`（109,319,837 字节，SHA-256 `f884f87e19023df92967dade8b0adf97832bd559513e44ce921c4b4007679ae6`）；GitHub/Gitee `app-3.0-beta.4`。
+
