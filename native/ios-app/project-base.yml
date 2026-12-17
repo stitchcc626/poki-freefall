@@ -35,7 +35,7 @@ settings:
     POKI_APP_GROUP: group.nz.zheha.pokifreefall
     POKI_DISPLAY_NAME: PokiFreeFall
     MARKETING_VERSION: "3.0"
-    CURRENT_PROJECT_VERSION: "5"
+    CURRENT_PROJECT_VERSION: "6"
     SWIFT_VERSION: "5.0"
     # iPhone and iPad; on iPad (windows, Stage Manager) and on the iPhone Duo's inner display Poki
     # sits beside the app it drives, so iPad takes every orientation and any window size.

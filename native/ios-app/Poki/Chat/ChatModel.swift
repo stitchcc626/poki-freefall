@@ -335,6 +335,8 @@ final class ChatModel {
     /// The model's side of the conversation: pi's loop (ESP-177), or for Anthropic and OpenAI with
     /// `-chatEngine direct`, the provider's own API in its own form.
     private var loop: PiLoop?
+    /// The mode the current `loop` was built for: a different mode needs new tools and prompt.
+    private var loopMode: ChatMode?
     /// For the log's line at the end of each task: when it began, the tool calls, finish_task's verdict.
     private var taskStart = Date()
     private var toolCalls = 0
@@ -656,6 +658,8 @@ final class ChatModel {
         let images: [Data]
         let namedApps: [String]
         let engine: Engine
+        /// How this request is handled: iPhone automation, or the Linux sandbox.
+        let mode: ChatMode
     }
 
     private func send(_ text: String, again: Bool, thumbnails: [Data] = [], documents: [ChatTextDocument] = [],
@@ -851,23 +855,26 @@ final class ChatModel {
         self.taskAsks = taskAsks
         secretQuestionRefusals = 0
         let images = lastImages
-        let namedApps = chooseWorkspace && kind == .poki && app.canPlanSplitView
+        // Read at send time: the composer's mode choice decides how this request is handled.
+        let mode = ChatMode.current
+        let namedApps = chooseWorkspace && kind == .poki && mode == .automation && app.canPlanSplitView
             ? AppIconStore.bundleIDs(namedIn: text) : []
         // Freefall fast path: "scroll down", "back", "home", "press ...", "type ...", "wait ..."
         // skip the planner model entirely and go straight to the phone.
-        if kind == .poki, !inSplitView, images.isEmpty, continuation == nil, countedScroll == nil,
+        if kind == .poki, !inSplitView, mode == .automation, images.isEmpty, continuation == nil, countedScroll == nil,
            let plan = FreefallInstant.plan(for: text) {
             return PreparedSend(text: text, you: you, message: message, runSession: runSession, provider: provider, model: model,
                                 continuation: continuation, countedScroll: countedScroll, isRetry: again,
                                 inSplitView: inSplitView, asking: taskAsks, images: images, namedApps: namedApps,
-                                engine: .instant(plan))
+                                engine: .instant(plan), mode: mode)
         }
-        if !inSplitView, namedApps.count < 2, Self.direct, provider == .anthropic || provider == .openai, let key {
+        if !inSplitView, namedApps.count < 2, mode == .automation, Self.direct, provider == .anthropic || provider == .openai, let key {
             let context = Harness.taskInstructions(for: taskRequest,
                                                    asking: taskAsks,
                                                    includeMemoryAttribution: !SkillStore.shared.notes.isEmpty,
                                                    includeCountedScroll: countedScroll != nil,
-                                                   includeCountedScrollReply: kind == .poki && countedScroll != nil)
+                                                   includeCountedScrollReply: kind == .poki && countedScroll != nil,
+                                                   includeShell: false)
             let instructions = [context.text, restoredContext, continuation].compactMap { $0 }.joined(separator: "\n\n")
             // Another model starts a new conversation on the model's side; the chat on screen stays.
             if client?.signature != "\(provider.rawValue)/\(model)" {
@@ -877,7 +884,7 @@ final class ChatModel {
             return PreparedSend(text: text, you: you, message: message, runSession: runSession, provider: provider, model: model,
                                 continuation: continuation, countedScroll: countedScroll, isRetry: again,
                                 inSplitView: inSplitView, asking: taskAsks, images: images, namedApps: namedApps,
-                                engine: .direct(client, instructions, context.notes))
+                                engine: .direct(client, instructions, context.notes), mode: mode)
         }
         guard let piModel = provider.piModel(model) else {
             add(.note(.problem(AppLocalization.text(LocalizedStringResource("pi has no model \(model) for \(provider.name).")))))
@@ -886,7 +893,7 @@ final class ChatModel {
         return PreparedSend(text: text, you: you, message: message, runSession: runSession, provider: provider, model: model,
                             continuation: continuation, countedScroll: countedScroll, isRetry: again,
                             inSplitView: inSplitView, asking: taskAsks, images: images, namedApps: namedApps,
-                            engine: .pi(piModel))
+                            engine: .pi(piModel), mode: mode)
     }
 
     private func showCountedScrollQuestion(replyingTo id: UUID) -> String? {
@@ -964,7 +971,7 @@ final class ChatModel {
             let timing = ChatStepTiming(session: prepared.runSession, task: prepared.you.id)
             timing.record("task_start", "engine=pi")
             var pair: [String] = []
-            if !prepared.inSplitView, prepared.namedApps.count >= 2 {
+            if prepared.mode == .automation, !prepared.inSplitView, prepared.namedApps.count >= 2 {
                 let plannedAt = ContinuousClock.now
                 let plannerTiming = ChatStepTiming(session: prepared.runSession, task: prepared.you.id, flow: "workspace")
                 let choice = await chooseSplitView(text: prepared.text, apps: prepared.namedApps, provider: prepared.provider, model: piModel,
@@ -1021,7 +1028,7 @@ final class ChatModel {
                 }
                 AppLog.shared.add("chat", "workspace planning confirmed the requested Split View apps")
             }
-            let loop = modelLoop(provider: prepared.provider, model: piModel, inSplitView: splitSession != nil, sessionID: prepared.runSession)
+            let loop = modelLoop(provider: prepared.provider, model: piModel, inSplitView: splitSession != nil, sessionID: prepared.runSession, mode: prepared.mode)
             let taskPrompt = prepared.continuation == nil ? prepared.message : taskRequest
             let includeMemoryAttribution = !SkillStore.shared.notes.isEmpty
             let includeCountedScroll = prepared.countedScroll != nil
@@ -1031,21 +1038,31 @@ final class ChatModel {
             let rendersCards = kind == .poki
             let resultCardMode = Harness.resultCardMode(for: taskPrompt, rendersCards: rendersCards)
             taskResultCardMode = resultCardMode
-            let context = Harness.taskInstructions(for: taskPrompt,
+            // Sandbox mode hands the request to the Linux sandbox: the sandbox prompt and the shell
+            // tool only. Automation mode keeps the phone prompt, phone tools and connectors.
+            let context: (text: String, notes: [MemoryNote])
+            if prepared.mode == .sandbox {
+                context = (Harness.sandboxTaskInstructions(), [])
+            } else {
+                context = Harness.taskInstructions(for: taskPrompt,
                                                    inSplitView: splitSession != nil,
                                                    asking: includeAskUser,
                                                    includeMemoryAttribution: includeMemoryAttribution,
                                                    includeCountedScroll: includeCountedScroll,
-                                                   includeCountedScrollReply: includeCountedScrollReply)
+                                                   includeCountedScrollReply: includeCountedScrollReply,
+                                                   includeShell: false)
+            }
             offeredMemories = context.notes
             // Connectors: the accounts used automatically and those the message mentions with @.
-            let mentioned = ConnectorTools.mentioned(in: prepared.message)
-            await ConnectorTools.prepare(mentioned)
-            loop.connectorTools = splitSession != nil ? [] : ConnectorTools.tools(mentioned: mentioned) { [weak self] connector, summary, always in
+            let mentioned = prepared.mode == .sandbox ? [] : ConnectorTools.mentioned(in: prepared.message)
+            if prepared.mode != .sandbox { await ConnectorTools.prepare(mentioned) }
+            loop.connectorTools = (splitSession != nil || prepared.mode == .sandbox) ? [] : ConnectorTools.tools(mentioned: mentioned) { [weak self] connector, summary, always in
                 await self?.app.clearConnectorStep(connector: connector, summary: summary, always: always) ?? false
             }
-            let instructions = [context.text, restoredContext, prepared.continuation,
-                                Harness.connectorInstructions(loop.connectorTools.isEmpty ? [] : MCPConnectors.shared.connected.map(\.name))].compactMap { $0 }.joined(separator: "\n\n")
+            let instructions = prepared.mode == .sandbox
+                ? context.text
+                : [context.text, restoredContext, prepared.continuation,
+                   Harness.connectorInstructions(loop.connectorTools.isEmpty ? [] : MCPConnectors.shared.connected.map(\.name))].compactMap { $0 }.joined(separator: "\n\n")
             let outcome = await loop.run(prepared.message.isEmpty ? Self.picturesOnly : prepared.message,
                                          images: prepared.images, instructions: instructions, maxTurns: Self.maxTurns,
                                          includeMemoryAttribution: includeMemoryAttribution,
@@ -1197,23 +1214,34 @@ final class ChatModel {
         AppLocalization.text(LocalizedStringResource("Poki couldn't determine whether to use Split View. Try sending the task again."))
     }
 
-    private func modelLoop(provider: ModelProvider, model: Model, inSplitView: Bool, sessionID: String) -> PiLoop {
+    private func modelLoop(provider: ModelProvider, model: Model, inSplitView: Bool, sessionID: String, mode: ChatMode) -> PiLoop {
         let changedWorkspace = loop.map { $0.inSplitView != inSplitView } ?? false
+        let changedMode = loopMode != mode
         if let loop, loop.provider == provider, loop.model.id == model.id,
            loop.model.baseUrl == model.baseUrl, loop.model.provider == model.provider, loop.model.api == model.api,
            loop.model.reasoning == model.reasoning, loop.hasCurrentCustomBackups, loop.sessionID == sessionID,
-           !changedWorkspace { return loop }
-        // A different workspace starts without old screen evidence.
+           !changedWorkspace, !changedMode { return loop }
+        // A different workspace or mode starts without old screen evidence.
+        let tools: [ToolSpec]
+        if mode == .sandbox {
+            // Sandbox mode: the request is handled by the Linux sandbox, so offer the shell (and
+            // ask_user when the conversation allows it) and none of the phone tools.
+            tools = Harness.sandboxToolSpecs(asking: asks && !inSplitView)
+        } else {
+            // Automation mode: the phone tools and task tools; the shell belongs to Sandbox mode.
+            tools = Harness.toolSpecs(inSplitView: inSplitView, includeScreenHistory: true,
+                                      includeMemoryAttribution: true,
+                                      includeAskUser: asks && !inSplitView,
+                                      resultCardMode: .all, includeShell: false)
+        }
         let next = PiLoop(provider: provider, model: model, sessionID: sessionID,
-                          tools: Harness.toolSpecs(inSplitView: inSplitView, includeScreenHistory: true,
-                                                   includeMemoryAttribution: true,
-                                                   includeAskUser: asks && !inSplitView,
-                                                   resultCardMode: .all),
-                          inSplitView: inSplitView, carrying: changedWorkspace ? [] : loop?.messages ?? []) { [weak self] call in
+                          tools: tools,
+                          inSplitView: inSplitView, carrying: (changedWorkspace || changedMode) ? [] : loop?.messages ?? []) { [weak self] call in
             guard let self else { return PokiCore.ToolAnswer(text: "Task stopped. Action not executed.", jpeg: nil, isError: true) }
             return await self.perform(call)
         }
         loop = next
+        loopMode = mode
         return next
     }
 
@@ -1557,7 +1585,8 @@ final class ChatModel {
                                              includeCountedScrollReply: kind == .poki && messageScroll != nil,
                                              includePersonalContext: SensesContext.offered,
                                              includeAskUser: taskAsks,
-                                             resultCardMode: taskResultCardMode)
+                                             resultCardMode: taskResultCardMode,
+                                             includeShell: false)
             do {
                 turn = try await client.next(instructions: Harness.historyInstructions(instructions, allowed: HistoryCapture.agentQueryAllowed),
                                              tools: declared)

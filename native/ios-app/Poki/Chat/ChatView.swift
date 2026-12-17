@@ -1541,6 +1541,9 @@ struct ComposerInputView: View {
     var waitingForAnswer = false
     var isSettingsPreview = false
     @AppStorage(ComposerSettingsView.modelKey) private var showsModelShortcut = true
+    /// How the next message is handled: iPhone automation or the Linux sandbox (see ChatMode).
+    @AppStorage(ChatMode.key) private var chatModeRaw = ChatMode.automation.rawValue
+    private var chatMode: ChatMode { ChatMode(rawValue: chatModeRaw) ?? .automation }
     @State private var previewTaps = 0
     /// How far the running task is, 0 to 1, for the ring around Stop; nil when unknown.
     var progress: Double? = nil
@@ -1740,6 +1743,7 @@ struct ComposerInputView: View {
                             .accessibilitySortPriority(1)
                         HStack(spacing: 4) {
                             if dictation.on { dictating } else if dictationButton, !running { microphone }
+                            modeButton
                             mainButton
                         }
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -2013,6 +2017,46 @@ struct ComposerInputView: View {
 
     /// Where the message's text starts inside the glass: after plus on one row, near the edge on two.
     private var mentionFieldInset: CGFloat { expanded ? 8 : buttonHitSide + controlSpacing }
+
+    /// How the next message is handled: iPhone automation, or the Linux sandbox. A menu beside the
+    /// field, in the input area like the model button; the choice is kept for the next message.
+    private var modeButton: some View {
+        Menu {
+            ForEach(ChatMode.allCases) { mode in
+                Button {
+                    chatModeRaw = mode.rawValue
+                } label: {
+                    if mode == chatMode {
+                        Label(mode.title, systemImage: "checkmark")
+                    } else {
+                        Label(mode.title, systemImage: mode.symbol)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: chatMode.symbol)
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(verbatim: chatMode.shortTitle)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Color(.label))
+            .padding(.horizontal, 10)
+            .frame(height: buttonDiameter)
+            .background(Color(.label).opacity(scheme == .dark ? 0.16 : 0.12), in: .capsule)
+            .frame(height: buttonHitSide)
+            .contentShape(.interaction, Rectangle())
+        }
+        .accessibilityLabel(Text("Request Mode"))
+        .accessibilityValue(Text(verbatim: chatMode.title))
+        .accessibilityIdentifier("\(controlIdentifierPrefix).mode")
+    }
 
     /// The model that answers, as a button under the message while you write (as in the ChatGPT and
     /// Claude apps): it opens the models, with how Poki asks before it acts below them.

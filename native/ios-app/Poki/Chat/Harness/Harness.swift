@@ -285,7 +285,8 @@ enum Harness {
                                             includeMemoryAttribution: Bool? = nil,
                                             includeCountedScroll: Bool? = nil,
                                             includeCountedScrollReply: Bool? = nil,
-                                            includeAutomaticUnlock: Bool = AppModel.automaticUnlockAvailable) -> (text: String, notes: [MemoryNote]) {
+                                            includeAutomaticUnlock: Bool = AppModel.automaticUnlockAvailable,
+                                            includeShell: Bool = true) -> (text: String, notes: [MemoryNote]) {
         let countedScroll = includeCountedScroll ?? (MessageScrollTarget.messageCount(in: task) != nil)
         let countedScrollReply = includeCountedScrollReply ?? countedScroll
         if inSplitView {
@@ -298,7 +299,7 @@ enum Harness {
         let namedBundleIDs = AppIconStore.bundleIDs(namedIn: task)
         let brief = SkillStore.shared.taskBrief(for: task, apps: namedBundleIDs)
         var parts = [FreefallMode.guarded(systemPrompt(for: task, includeAutomaticUnlock: includeAutomaticUnlock)), screenScrollInstruction, PhoneOperatingGuide.chat]
-        parts.append(linuxShellInstructions)
+        if includeShell { parts.append(linuxShellInstructions) }
         if countedScroll { parts.append(countedScrollSection(includeReply: countedScrollReply)) }
         // Screen History reaches the chat through personal_context only (SensesContext).
         parts.append(chatToolInstructions(includeScreenHistory: false))
@@ -393,7 +394,8 @@ enum Harness {
                           includeCountedScrollReply: Bool = true,
                           includePersonalContext: Bool = true,
                           includeAskUser: Bool = false,
-                          resultCardMode: ResultCardMode = .all) -> [ToolSpec] {
+                          resultCardMode: ResultCardMode = .all,
+                          includeShell: Bool = true) -> [ToolSpec] {
         let senses = includePersonalContext ? [SensesContext.spec] : []
         let taskTools = Self.taskTools(includeCountedScroll: includeCountedScroll,
                                        includeCountedScrollReply: includeCountedScrollReply,
@@ -403,7 +405,7 @@ enum Harness {
             let webTools = includeMemoryAttribution ? WebTools.specs.map(withActionMemoryIDs) : WebTools.specs
             let extra = resultCardMode == .none ? [findApp] : [findApp, getScreenshot]
             // Screen History reaches Poki's chat through personal_context only (SensesContext).
-            return catalogTools(includeScreenHistory: false, includeMemoryAttribution: includeMemoryAttribution) + extra + webTools + [shell] + senses + [hideLiveActivity] + taskTools
+            return catalogTools(includeScreenHistory: false, includeMemoryAttribution: includeMemoryAttribution) + extra + webTools + (includeShell ? [shell] : []) + senses + [hideLiveActivity] + taskTools
         }
         return [
             ToolSpec(name: "look", description: "Read the app, numbered UI elements and screenshot of the left or right pane. Select a pane explicitly when you first read and whenever moving between apps. Points use the selected screenshot’s own coordinates.",
@@ -478,6 +480,21 @@ enum Harness {
         name: "get_screenshot",
         description: "Retrieve an earlier screenshot from this task by its screenshot_id. Use it to compare with the current screen or find a result card image box. Use a current read for taps.",
         schema: object(["screenshot_id": string], ["screenshot_id"]))
+    /// The tools the in-app chat offers in Sandbox mode: the Linux shell, plus ask_user when the
+    /// conversation allows a question to the owner.
+    static func sandboxToolSpecs(asking: Bool) -> [ToolSpec] {
+        [shell] + (asking ? [askUser] : [])
+    }
+
+    /// The prompt for a message handled in the on-device Linux sandbox. Unrestricted Mode's overlay
+    /// goes on top exactly as it does for the phone task prompt.
+    static func sandboxTaskInstructions() -> String {
+        FreefallMode.guarded("""
+        You are Poki, the owner's personal assistant. Handle this request inside the iPhone's local Linux sandbox. Reply in the owner's language; start with the result, then the facts they need and anything you could not verify.
+        Use the shell tool to do the work: it runs the command line in the session's Linux workspace, /var/poki/workspace (files there persist across the conversation), and returns stdout and stderr. Pass timeout_ms when a step may take a while (default 300000, at most 1800000). Read the output before relying on it; a non-zero exit code or a timeout comes back as an error with the output. Put several steps in one command when practical. Process the owner's request there and answer from what the sandbox returned; do not operate the iPhone's screen or apps for this request.
+        """)
+    }
+
     /// The Linux sandbox shell, declared only outside Split View (LinuxSandbox decides the guest).
     private static let shell = ToolSpec(
         name: "shell",
