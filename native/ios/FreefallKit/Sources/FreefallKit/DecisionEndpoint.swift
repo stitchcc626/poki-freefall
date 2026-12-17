@@ -11,8 +11,10 @@ public enum DecisionAPIFormat: String, CaseIterable, Codable, Sendable, Identifi
 }
 
 /// Derives a typed decision endpoint from the shared chat model's base URL. No separate decision
-/// URL is stored: OpenCode Go's chat base (`…/go/openai/v1`) maps to its System One endpoint
-/// (`…/go/systemone/v1/systemone`) and its OpenAI Decisions endpoint (`…/go/openai/v1/decisions`).
+/// URL is stored: OpenCode Go's chat base (`…/inference/go`, `…/inference/go/v1` or
+/// `…/inference/go/openai/v1`) maps to its System One endpoint
+/// (`https://opencode.ai/inference/go/systemone/v1/systemone`) and its OpenAI Decisions endpoint
+/// (`https://opencode.ai/inference/go/openai/v1/decisions`).
 public enum DecisionEndpoint {
     public static func url(for format: DecisionAPIFormat, sharedBaseURL: String) -> URL? {
         let base = normalized(sharedBaseURL)
@@ -20,6 +22,9 @@ public enum DecisionEndpoint {
               let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = components.host, !host.isEmpty,
               components.user == nil, components.password == nil, components.query == nil, components.fragment == nil else { return nil }
+        if let openCode = openCodeURL(format: format, base: base, host: host, path: components.path) {
+            return openCode
+        }
         switch format {
         case .chatCompletions:
             return nil
@@ -33,6 +38,36 @@ public enum DecisionEndpoint {
                 return URL(string: base + "/systemone")
             }
             return URL(string: base + "/systemone/v1/systemone")
+        }
+    }
+
+    /// The format the named model speaks on this endpoint when the owner did not choose one.
+    /// OpenCode's decision models (jev-*, gemini-decision-*, gpt-6-luna-decision) use System One.
+    public static func suggestedFormat(model: String, sharedBaseURL: String) -> DecisionAPIFormat? {
+        let base = normalized(sharedBaseURL)
+        guard let host = URLComponents(string: base)?.host?.lowercased(),
+              host == "opencode.ai" || host.hasSuffix(".opencode.ai") else { return nil }
+        let lower = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.hasPrefix("jev") || lower.contains("decision") { return .systemOne }
+        return nil
+    }
+
+    private static func openCodeURL(format: DecisionAPIFormat, base: String, host: String, path: String) -> URL? {
+        guard host == "opencode.ai" || host.hasSuffix(".opencode.ai") else { return nil }
+        let lowerPath = path.lowercased()
+        guard let marker = base.range(of: "/inference", options: .caseInsensitive) else { return nil }
+        let after = base[marker.upperBound...].lowercased()
+        guard after == "" || after.hasPrefix("/") else { return nil }
+        // Keep the original spelling/prefix up to /inference, then preserve the Go plan segment.
+        let root = String(base[..<marker.upperBound]) + (after == "/go" || after.hasPrefix("/go/") ? "/go" : "")
+        switch format {
+        case .chatCompletions:
+            return nil
+        case .systemOne:
+            if lowerPath.hasSuffix("/systemone/v1/systemone") { return URL(string: base) }
+            return URL(string: root + "/systemone/v1/systemone")
+        case .openAIDecisions:
+            return URL(string: root + "/openai/v1/decisions")
         }
     }
 

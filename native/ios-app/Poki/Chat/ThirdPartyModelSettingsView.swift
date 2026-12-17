@@ -186,11 +186,11 @@ struct ThirdPartyModelSettingsView: View {
     private var formatFooter: String {
         switch decisionFormat {
         case .chatCompletions:
-            return AppLocalization.text("Chat Completions sends the decision prompt as text and expects a JSON answer. Use this for chat models such as gpt-6-luna.")
+            return AppLocalization.text("Chat Completions sends the decision prompt as text and expects a JSON answer. Use this for chat models such as gpt-6-luna. On OpenCode Go, jev-1.14 and *-decision models are automatically routed through System One.")
         case .systemOne:
-            return AppLocalization.text("System One uses the shared chat Base URL to derive the provider’s System One endpoint (OpenCode Go: …/systemone/v1/systemone). Use this for jev-1.14.")
+            return AppLocalization.text("System One derives the typed endpoint from the shared chat Base URL. OpenCode Go bases …/inference/go, …/inference/go/v1 and …/inference/go/openai/v1 all map to https://opencode.ai/inference/go/systemone/v1/systemone.")
         case .openAIDecisions:
-            return AppLocalization.text("OpenAI Decisions posts to the shared chat Base URL plus /decisions. Use this for a Decisions-API model such as gpt-6-luna-decision.")
+            return AppLocalization.text("OpenAI Decisions posts to the provider’s OpenAI Decisions endpoint (OpenCode Go: https://opencode.ai/inference/go/openai/v1/decisions). Use this for a Decisions-API model such as gpt-6-luna-decision.")
         }
     }
 

@@ -62572,6 +62572,54 @@
           }
         }
       }
+    },
+    "Chat Completions sends the decision prompt as text and expects a JSON answer. Use this for chat models such as gpt-6-luna. On OpenCode Go, jev-1.14 and *-decision models are automatically routed through System One.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Completions 将决策提示作为文本发送并期望 JSON 答案。适用于 gpt-6-luna 等聊天模型。在 OpenCode Go 上，jev-1.14 与 *-decision 模型会自动改走 System One。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Completions 將決策提示作為文字傳送並期望 JSON 答案。適用於 gpt-6-luna 等聊天模型。在 OpenCode Go 上，jev-1.14 與 *-decision 模型會自動改走 System One。"
+          }
+        }
+      }
+    },
+    "System One derives the typed endpoint from the shared chat Base URL. OpenCode Go bases …/inference/go, …/inference/go/v1 and …/inference/go/openai/v1 all map to https://opencode.ai/inference/go/systemone/v1/systemone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System One 从共享聊天 Base URL 推导类型化端点。OpenCode Go 的 …/inference/go、…/inference/go/v1 与 …/inference/go/openai/v1 都会映射到 https://opencode.ai/inference/go/systemone/v1/systemone。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System One 從共用聊天 Base URL 推導型別化端點。OpenCode Go 的 …/inference/go、…/inference/go/v1 與 …/inference/go/openai/v1 都會對應到 https://opencode.ai/inference/go/systemone/v1/systemone。"
+          }
+        }
+      }
+    },
+    "OpenAI Decisions posts to the provider’s OpenAI Decisions endpoint (OpenCode Go: https://opencode.ai/inference/go/openai/v1/decisions). Use this for a Decisions-API model such as gpt-6-luna-decision.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI Decisions 发送到供应商的 OpenAI Decisions 端点（OpenCode Go：https://opencode.ai/inference/go/openai/v1/decisions）。适用于 gpt-6-luna-decision 这类 Decisions API 模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI Decisions 傳送到供應商的 OpenAI Decisions 端點（OpenCode Go：https://opencode.ai/inference/go/openai/v1/decisions）。適用於 gpt-6-luna-decision 這類 Decisions API 模型。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

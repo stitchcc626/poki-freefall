@@ -1,4 +1,5 @@
 import Foundation
+import FreefallKit
 import PiSwiftAI
 import PokiCore
 import SwiftUI
@@ -36,7 +37,25 @@ enum AccountDecisions {
         if provider == .custom {
             guard let parsed = CustomProviders.parse(model),
                   let custom = CustomProviders.provider(parsed.provider),
-                  custom.primary != nil else { return nil }
+                  let endpoint = custom.primary else { return nil }
+            // OpenCode Go decision models (jev-1.14, gemini-decision-1, gpt-6-luna-decision) only
+            // speak System One on /inference/go/systemone/v1/systemone. The generic prompt path
+            // below would post them to the chat completions endpoint, fail, and silently fall back
+            // to the chat/planner model. Route them to the typed endpoint with the provider key.
+            if DecisionEndpoint.suggestedFormat(model: parsed.model, sharedBaseURL: endpoint.normalized) == .systemOne,
+               let url = DecisionEndpoint.url(for: .systemOne, sharedBaseURL: endpoint.normalized) {
+                let keyProvider = custom.id
+                let tokenSource: SystemOneDecider.TokenSource = {
+                    await MainActor.run { CustomProviders.key(keyProvider) }
+                }
+                let headers = ["x-opencode-session": UUID().uuidString,
+                               "x-opencode-client": "Poki",
+                               "User-Agent": "PokiFreeFall/2.0"]
+                let logName = parsed.model, logProvider = custom.displayName, logURL = url.absoluteString
+                Task { @MainActor in AppLog.shared.add("decisions", "custom provider \(logProvider) / \(logName) uses System One at \(logURL)") }
+                return SystemOneDecider(url: url, model: parsed.model, token: "", format: .systemOne,
+                                        tokenSource: tokenSource, headers: headers, patience: 8)
+            }
             return PromptDecider(name: parsed.model, maxState: 6000, patience: 8) { prompt, instructions in
                 await askCustom(custom, model: parsed.model, prompt: prompt, instructions: instructions)
             }

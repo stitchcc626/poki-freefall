@@ -48,6 +48,13 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，3.0 build 15 — OpenCode Go 决策模型 System One 路由修复）
+
+- 官方资料（抓取于 2026-12-18）：OpenCode Go 文档 https://opencode.ai/docs/console/go/ 与 Console 模型文档 https://opencode.ai/docs/console/models/ 明确 Go Base 为 `https://opencode.ai/inference/go`，决策模型走 `https://opencode.ai/inference/go/systemone/v1/systemone`（OpenAI Decisions 为 `.../go/openai/v1/decisions`）；决策模型 ID `jev-1.14`、`gemini-decision-1`、`gpt-6-luna-decision`；问题类型 `noul`/`choice`/`score`。
+- 根因：Models › Decisions 的自定义供应商路径在 `AccountDecisions.decider(.custom, model:)` 固定使用 PromptDecider（Chat Completions），jev 被发到聊天端点后失败并回退主模型；独立第三方 Decisions 的格式缺省 chatCompletions；`DecisionEndpoint` 对 `/inference/go/v1` 推导错误；QuickFixes 决策模型仅用于自动化检查/修复卡点，设置为 Off 时本就不会调用。
+- 修复：`DecisionEndpoint` 统一 OpenCode 的 `/inference` 前缀推导（`/go`、`/go/v1`、`/go/openai/v1`、paygo `/inference`），新增 `suggestedFormat`；`AccountDecisions` 对 OpenCode jev/*-decision 自动构造 `SystemOneDecider`；`ThirdPartyModels.decider` 对 OpenCode 决策模型自动使用 SystemOne 并记录日志。决策优先/失败回退保持 QuickFixes 优先，失败/低置信/超时才回到主规划模型。
+- 验证：官方端点无鉴权探测 HTTP 401；宿主机 Swift 逻辑自测 `ENDPOINT_LOGIC_OK`；FreefallKit `DecisionEndpointTests` 新增用例；build 15 编译/打包/真机结果见下。
+
 ## 验证记录（2026-12-18，3.0 build 12–14 — DSH 内嵌聊天 / 侧边栏 / 首页远端 DSH / 上传与工具折叠）
 
 - **build 12**（commit `8c0dc66`）：DSH 标签改为内嵌聊天（会话切换/新建、乐观发送与重试、停止、轮询、设置 sheet）；侧边栏分「远端 DSH」「本机记录」；ChatMode 新增 remoteDSH 并接入首页发送；消息气泡/TaskCard 排版修复。构建成功，IPA `Poki-external-3.0-12.ipa` 118,307,576 B，SHA-256 `513b416f…c99b4`；GitHub 486595283 / Gitee 1469437。真机用户确认基本正常，反馈大蓝色子代理通知与工具代码刷屏。

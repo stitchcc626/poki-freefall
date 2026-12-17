@@ -19,6 +19,25 @@ final class DecisionEndpointTests: XCTestCase {
                        "https://api.openai.com/v1/decisions")
     }
 
+    func testOpenCodeGoRootAndV1BasesMapToOfficialEndpoints() {
+        for base in ["https://opencode.ai/inference/go", "https://opencode.ai/inference/go/v1", "https://opencode.ai/inference/go/openai/v1"] {
+            XCTAssertEqual(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: base)?.absoluteString,
+                           "https://opencode.ai/inference/go/systemone/v1/systemone", base)
+            XCTAssertEqual(DecisionEndpoint.url(for: .openAIDecisions, sharedBaseURL: base)?.absoluteString,
+                           "https://opencode.ai/inference/go/openai/v1/decisions", base)
+        }
+        XCTAssertEqual(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: "https://opencode.ai/inference")?.absoluteString,
+                       "https://opencode.ai/inference/systemone/v1/systemone")
+    }
+
+    func testSuggestedFormatForOpenCodeDecisionModels() {
+        for model in ["jev-1.14", "gemini-decision-1", "gpt-6-luna-decision"] {
+            XCTAssertEqual(DecisionEndpoint.suggestedFormat(model: model, sharedBaseURL: "https://opencode.ai/inference/go"), .systemOne, model)
+        }
+        XCTAssertNil(DecisionEndpoint.suggestedFormat(model: "gpt-6.3-astra", sharedBaseURL: "https://opencode.ai/inference/go"))
+        XCTAssertNil(DecisionEndpoint.suggestedFormat(model: "jev-1.14", sharedBaseURL: "https://api.example.com/v1"))
+    }
+
     func testChatCompletionsHasNoTypedEndpointAndInvalidBaseFails() {
         XCTAssertNil(DecisionEndpoint.url(for: .chatCompletions, sharedBaseURL: "https://opencode.ai/inference/go/openai/v1"))
         XCTAssertNil(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: ""))

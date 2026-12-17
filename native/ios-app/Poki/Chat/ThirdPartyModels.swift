@@ -140,7 +140,17 @@ enum ThirdPartyModels {
     static func decider(for use: ThirdPartyModelUse, storage: PokiStorage = .live) -> Decider? {
         guard use == .decision, let config = config(for: use, storage: storage), config.isValid,
               let connection = SharedChatConfig.current(in: storage) else { return nil }
-        let format = config.effectiveDecisionFormat
+        // OpenCode Go's decision models only speak System One. Older saves and the default
+        // "Chat Completions" format must not send jev-1.14 / *-decision to the chat endpoint: if the
+        // owner did not explicitly pick a typed format, follow the model/endpoint recommendation.
+        let format: DecisionAPIFormat
+        if let explicit = config.decisionFormat, explicit != .chatCompletions {
+            format = explicit
+        } else if let suggested = DecisionEndpoint.suggestedFormat(model: config.trimmedModel, sharedBaseURL: connection.baseURL) {
+            format = suggested
+        } else {
+            format = config.effectiveDecisionFormat
+        }
         if format == .chatCompletions {
             return PromptDecider(name: config.trimmedModel, maxState: 6000, patience: 8) { prompt, instructions in
                 await ask(prompt, instructions: instructions, use: use, storage: storage)
@@ -150,6 +160,8 @@ enum ThirdPartyModels {
         let tokenSource: SystemOneDecider.TokenSource = {
             await SharedChatConfig.credential(for: connection, storage: storage)
         }
+        let logName = config.trimmedModel, logFormat = format.rawValue, logURL = url.absoluteString
+        Task { @MainActor in AppLog.shared.add("decisions", "third-party decision model \(logName) uses \(logFormat) at \(logURL)") }
         let wireFormat: SystemOneDecider.Format = format == .systemOne ? .systemOne : .openai
         let host = URL(string: connection.baseURL)?.host?.lowercased()
         let headers: [String: String] = host == "opencode.ai"
