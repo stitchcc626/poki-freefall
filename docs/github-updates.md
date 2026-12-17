@@ -48,6 +48,21 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 8 — 命令释义行 + 点击打开命令框）
+
+### 3.0 build 8（沙盒命令改为可读释义行，点击释义才进命令框）
+- 代码推送：`main` = `435896a`（`feat(sandbox): readable command explanations with tap-to-open command box (3.0 build 8)`），tag `app-3.0-beta.8` → `435896a`；GitHub 与 Gitee main/tag 均已推送（docs 提交紧随其后）。
+- 新文件：`Poki/Chat/Sandbox/SandboxCommandExplanation.swift`（纯 Foundation 释义规则 `SandboxCommandExplainer`：analyze.py / work.py / pip / ls / cat / mkdir / grep / curl / git / node / bash / echo / rm / cp / mv / chmod / unzip / pwd / cd / 兜底；`task:` 行提取、空白折叠与截断；Icon→SF Symbol）、`SandboxCommandExplanation+Localized.swift`（`AppLocalization` + `LocalizedStringResource(stringLiteral:)` 本地化入口）、`PokiTests/SandboxCommandExplanationTests.swift`。
+- 修改：`SandboxCommandCard.swift` 重写为「命令释义行」按钮（状态点 + 30pt 图标块 + 标题/说明/结果 + 状态徽标 `Running · Ns` / `Done · Xs` / `Failed · exit N` / `Timed Out` / `Cancelled` / `Interrupted` + `›`；不再显示 `$ 命令行` 与输出；整行点击 `showDetail`；保留 `SandboxOutputText`、`SandboxStatusLook`（新增 `statusText`、badge 改可读文案）、`StatusDot` 供命令框复用）；`SandboxCommandDetail.swift` 标题改 `Command Box`、新增释义头部（标题/说明/结果）、状态 chip 用 `statusText`；`ConsoleRoom.swift` 追加脚注 “Commands are listed as plain descriptions; tap any description to open the command box with the raw command and output.”；`ChatView.swift` 去掉已无用的 `showConsole` 参数/call（`ChatTranscript` 同步）；`Shared/Localizable.xcstrings` 新增 55 键 × en/zh-Hans/zh-Hant（含 `Command Box`、释义标题/说明/结果、`Handling in the sandbox: %@`、`Run Python script %@`、`List Separator` 等）；`Shared/ReleaseNotes.json`（14 条，首条 `app-3.0-beta.8`）；`project-base.yml`（CURRENT_PROJECT_VERSION = 8）。
+- 构建：`sync → assets → stubcodex → xcodegen → xcodegen2 → build3` → `/tmp/app-build.log` 末尾 `** BUILD SUCCEEDED **`（注意：构建途中修改 `scripts/wsl-build.sh` 插入 package30b8 导致外层 bash EOF 退出码 1，产物已成功生成；随后 `bash -n` 通过并正常打包）。
+- 包内校验（`Poki-external-3.0-8.ipa`）：`LaunchScreen.storyboardc`、`Assets.car`、Widget `Assets.car`、`alpine-rootfs.zip`、`libvdso.so.elf` 均在；Info.plist `3.0 (8)` + `nz.zheha.pokifreefall`；`ReleaseNotes.json` 14 条首条 `app-3.0-beta.8`；二进制标记 `Command Box`(1)、`Run data analysis script analyze.py`(1)、`Handling in the sandbox: %@`(1)、`chat.more`(1)、`shell.tab.`(2)、`chat.mode`(3)。
+- 测试：新增 `PokiTests/SandboxCommandExplanationTests.swift`（analyze/work（含 task 行与结果可见性）/pip/常见动词/未知兜底/clip/task 行；`swiftc -parse` 0 error；本机无 XCTest 宿主未运行）；独立 Swift 自测（WSL Linux Swift 6.4.3 编译真实 `SandboxCommand.swift` + `SandboxCommandExplanation.swift` + harness）：39 项断言 ALL_OK（含 `%@` 模板中文格式化）。
+- GitHub Release：`app-3.0-beta.8` prerelease（id 486171142），资产 `Poki-external-3.0-8.ipa`（116,481,173 字节）+ `SHA256SUMS`。
+- Gitee Release：`app-3.0-beta.8`（id 1467965），part1 60,000,000 + part2 56,481,173 + `SHA256SUMS`。
+- Gitee 配额处置（用户确认 clean-oldest-3x）：上传 part2 时 Gitee 返回 400「验证失败：文件大小已超出仓库附件配额：1 GB」（10 个发行版附件合计 1,073,119,292 B ≈ 1.0 GB）；经用户选择，删除 `app-3.0-beta.1` 的 3 个附件（part1 60,000,000 + part2 51,558,961 + SHA256SUMS 90，attach id 4190183/4190184/4190185，均 204），并在 3.0-beta.1 发行版正文补注“附件已清理，请到 GitHub Releases 下载”；随后补传 part2+SHA256SUMS 均 201。其余版本（2.0-*、3.0-beta.2–7）附件未动。
+- SHA-256（双源一致，匿名校验）：`3307f6ff15fc72961e71ab53e03acd609c5e0ae8d2ed0e24fc589dfd4f01890d`（GH_SUMS / GH_IPA / GITEE_JOIN 均 MATCH）。
+- 未实测项（无真机）：真机释义行换行/动态字体/触感、命令框 sheet 布局与滚动、运行中徽标计时动画；未运行 XCTest 宿主。
+
 ## 验证记录（2026-12-17，3.0 build 7 — 主界面新壳层 + Linux 沙盒命令行流式输出）
 
 ### 3.0 build 7（nanoMuse 式壳层：Chat / Console / Files + 沙盒命令流式卡，多智能体协同实现）
