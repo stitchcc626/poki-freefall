@@ -20,6 +20,9 @@ struct SessionsView: View {
     var openSession: (String) -> Void
     @State private var renaming: SavedSession?
     @State private var newName = ""
+    /// The remote DSH host paired with this iPhone. Its sessions are listed above the local records
+    /// in their own section, each tagged DSH, so the two sources never blur together.
+    @State private var bridge = DSHBridge.shared
     @Environment(\.inThreadsDrawer) private var inDrawer
     @Environment(\.drawerSliding) private var sliding
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -33,6 +36,8 @@ struct SessionsView: View {
     var body: some View {
         let groups = grouped
         List {
+            remoteSection
+            localHeading
             ForEach(groups, id: \.day) { group in
                 if groups.count > 1 { heading(group.day) }
                 ForEach(group.sessions) { session in
@@ -55,6 +60,12 @@ struct SessionsView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .background(Tint.sidebar.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .task {
+            if bridge.dshOnline { await bridge.refreshSessions() }
+        }
+        .onChange(of: bridge.dshOnline) { _, online in
+            if online { Task { await bridge.refreshSessions() } }
+        }
         .alert("Rename Session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) { renaming = nil }
@@ -123,6 +134,211 @@ struct SessionsView: View {
             // Keep large text and status marks from showing through the floating controls.
             if typeSize.isAccessibilitySize { Tint.sidebar.ignoresSafeArea(edges: .bottom) }
         }
+    }
+
+    // MARK: Remote DSH records
+
+    /// The remote group's heading: a desktop mark, the DSH tag, an online dot and a refresh control.
+    private var remoteHeader: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "desktopcomputer")
+                .font(.allo(.footnote, .semibold))
+                .foregroundStyle(Tint.blue)
+                .accessibilityHidden(true)
+            Text(verbatim: AppLocalization.text(LocalizedStringResource("Remote DSH")))
+                .font(.allo(.footnote, .semibold))
+                .foregroundStyle(Color(.label))
+                .lineLimit(1)
+            Text(verbatim: "DSH")
+                .font(.system(size: 9, weight: .bold))
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .background(Tint.blue.opacity(0.14), in: Capsule())
+                .foregroundStyle(Tint.blue)
+            Circle()
+                .fill(bridge.dshOnline ? Tint.green : Color(.tertiaryLabel))
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(verbatim: bridge.dshOnline
+                 ? AppLocalization.text(LocalizedStringResource("Online"))
+                 : AppLocalization.text(LocalizedStringResource("DSH offline")))
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(bridge.dshOnline ? Tint.sidebarHeading : Color(.tertiaryLabel))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button {
+                guard !sliding else { return }
+                Task { await bridge.refreshSessions() }
+            } label: {
+                Group {
+                    if bridge.isRefreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(.secondaryLabel))
+                    }
+                }
+                .frame(width: 28, height: 28)
+                .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .disabled(!bridge.dshOnline || bridge.isRefreshing)
+            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Refresh remote sessions"))))
+            .accessibilityIdentifier("threads.remote.refresh")
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var remoteSection: some View {
+        remoteHeader
+        if bridge.dshOnline {
+            if bridge.dshSessions.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.allo(.subheadline, .medium))
+                        .foregroundStyle(Color(.tertiaryLabel))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: AppLocalization.text(LocalizedStringResource("No remote DSH sessions yet.")))
+                            .font(.allo(.footnote, .medium))
+                            .foregroundStyle(Color(.secondaryLabel))
+                        Text(verbatim: AppLocalization.text(LocalizedStringResource("Start a conversation on your computer and it will appear here.")))
+                            .font(.allo(.caption))
+                            .foregroundStyle(Tint.sidebarHeading)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            } else {
+                ForEach(bridge.dshSessions) { session in
+                    remoteRow(session)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+            }
+        } else {
+            HStack(spacing: 8) {
+                Image(systemName: "wifi.slash")
+                    .font(.allo(.caption, .semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+                    .accessibilityHidden(true)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("DSH offline")))
+                    .font(.allo(.footnote, .medium))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("Connect in DSH Bridge to see remote sessions.")))
+                    .font(.allo(.caption))
+                    .foregroundStyle(Tint.sidebarHeading)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    /// One remote session row: desktop mark, its title, a DSH capsule and when it last moved. A green
+    /// dot means the task on the computer is running. A tap selects it and opens the chat, which
+    /// switches to the DSH tab through the bridge's navigationNonce.
+    private func remoteRow(_ session: DSHBridge.DSHSessionInfo) -> some View {
+        let selected = bridge.selectedSessionId == session.id
+        return Button {
+            guard !sliding else { return }
+            bridge.selectSession(session.id)
+            openChat()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(selected ? Tint.sidebarSelected : Color(.tertiarySystemFill))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: "desktopcomputer")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(selected ? Tint.blue : Color(.secondaryLabel))
+                }
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: session.title.isEmpty ? session.id : session.title)
+                            .font(.allo(.subheadline, .semibold))
+                            .foregroundStyle(Color(.label))
+                            .lineLimit(1)
+                        if session.running {
+                            Circle().fill(Tint.green).frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text(verbatim: "DSH")
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Tint.blue.opacity(0.14), in: Capsule())
+                            .foregroundStyle(Tint.blue)
+                        if let updated = session.updatedAt {
+                            Text(updated, style: .relative)
+                                .font(.system(size: 10))
+                                .foregroundStyle(Tint.sidebarHeading)
+                        } else {
+                            Text(verbatim: AppLocalization.text(LocalizedStringResource("Remote")))
+                                .font(.system(size: 10))
+                                .foregroundStyle(Tint.sidebarHeading)
+                        }
+                    }
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 48)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tint.sidebar)
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tint.sidebarSelected)
+                        }
+                    }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: session.running
+            ? AppLocalization.text(LocalizedStringResource("Running on DSH"))
+            : AppLocalization.text(LocalizedStringResource("Remote on DSH"))))
+        .accessibilityIdentifier("threads.remote.\(session.id)")
+    }
+
+    /// The heading that starts the local records, so the two sources read as two lists.
+    private var localHeading: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "iphone")
+                .font(.allo(.footnote, .semibold))
+                .foregroundStyle(Color(.secondaryLabel))
+                .accessibilityHidden(true)
+            Text(verbatim: AppLocalization.text(LocalizedStringResource("On this iPhone")))
+                .font(.allo(.footnote, .semibold))
+                .foregroundStyle(Color(.label))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.top, grouped.isEmpty ? 12 : 18).padding(.bottom, 4)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func heading(_ day: Day) -> some View {

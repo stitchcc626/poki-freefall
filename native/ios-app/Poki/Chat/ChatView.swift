@@ -70,8 +70,13 @@ struct ChatView: View {
     /// The page's height, for how far your first words rise.
     @State private var pageHeight: CGFloat = 0
     @State private var shownCache = ShownEntriesCache()
-    /// The floating tab bar's selected tab (Chat / Console / Files).
+    /// The floating tab bar's selected tab (Chat / Console / Files / DSH).
     @State private var shellTab: ChatShellTab = .chat
+    /// The bridge drives the DSH tab: a sidebar selection bumps its navigationNonce.
+    @State private var dshBridge = DSHBridge.shared
+    /// The last navigationNonce this view reacted to; -1 until the first task settles the baseline,
+    /// so a fresh mount only switches when the sidebar really selected a remote session.
+    @State private var lastHandledDSHNavigation = -1
     /// The sandbox command whose detail sheet is open.
     @State private var sandboxDetail: SandboxCommand?
     /// More-menu sheets: sandbox terminal, sandbox browser, this conversation's files, and the
@@ -118,16 +123,45 @@ struct ChatView: View {
     }
 
     static func transcriptEntries(_ entries: [ChatEntry], revealed: UUID?) -> [ChatEntry] {
-        guard let first = entries.firstIndex(where: Self.isContent) else {
+        // Never draw a system/developer prompt or tagged system event as a chat bubble. ChatModel
+        // does not append instructions to entries today; this keeps a future leak out of the transcript
+        // while leaving ordinary assistant text (even one that quotes a prompt) alone.
+        let visible = entries.filter { $0.id == revealed || !Self.isSystemPromptLeak($0) }
+        guard let first = visible.firstIndex(where: Self.isContent) else {
             // A greeting-only conversation normally stays on the home page. A
             // selected saved row may be shown, but no unrelated opening line.
-            return entries.filter { $0.id == revealed }
+            return visible.filter { $0.id == revealed }
         }
-        return entries.enumerated().compactMap { i, entry in
+        return visible.enumerated().compactMap { i, entry in
             if entry.id == revealed { return entry }
             if i < first, case .poki = entry.kind { return nil }
             return entry
         }
+    }
+
+    /// A tag that only a system/developer prompt carries, not an ordinary reply that quotes one.
+    private static func isSystemPromptLeak(_ entry: ChatEntry) -> Bool {
+        let text: String
+        switch entry.kind {
+        case .you(let value, _), .poki(let value): text = value
+        default: return false
+        }
+        let lower = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let tags = ["<system>", "<|system|>", "[system]", "### system", "system prompt:", "developer prompt:", "<|developer|>", "[developer]"]
+        return tags.contains { lower.hasPrefix($0) }
+    }
+
+    /// A task title comes from the model. Keep it one short line and refuse prompt-looking text so a
+    /// task card never turns instructions into its heading.
+    static func sanitizedTaskTitle(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let line = raw.split(whereSeparator: { $0 == "\n" || $0 == "\r" }).first.map(String.init) ?? ""
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 120 else { return nil }
+        let lower = trimmed.lowercased()
+        let blocked = ["<system", "<|system|>", "[system]", "### system", "system prompt", "developer prompt", "instructions:", "you are "]
+        if blocked.contains(where: { lower.hasPrefix($0) }) { return nil }
+        return trimmed
     }
 
     /// The task is under way; the screenshots' sample scenes stand still in that state.
@@ -261,6 +295,15 @@ struct ChatView: View {
                                   send: { text, attachments in
                                       let reply = scrollReplyQuestion == chat.countedScrollQuestion ? scrollReplyQuestion : nil
                                       scrollReplyQuestion = nil
+                                      if ChatMode.current == .remoteDSH {
+                                          // Remote DSH mode: the message goes to the paired desktop host,
+                                          // never into the local iPhone conversation. Attachments stay local.
+                                          let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                          guard !trimmed.isEmpty else { return }
+                                          shellTab = .dsh
+                                          Task { _ = await DSHBridge.shared.sendFromHome(trimmed) }
+                                          return
+                                      }
                                       chat.send(text, attachments: attachments, replyingTo: reply)
                                   }, stop: chat.stop, openVoice: openVoice, openChatGPTSignIn: openChatGPTSignIn, openVoiceKey: openVoiceKey,
                                   openModel: openModel, onDraftActivityChanged: { chat.setDraftActivity($0) },
@@ -282,6 +325,24 @@ struct ChatView: View {
         .onChange(of: chat.sessionID) { _, _ in
             if shellTab != .dsh { shellTab = .chat }
             sandboxDetail = nil
+        }
+        // A remote row picked in the sidebar (iPhone drawer or iPad sidebar) switches the shell to
+        // the DSH tab. onChange rides every later selection; task covers a ChatView that was off
+        // screen when the nonce moved (or the first mount with a selected remote session).
+        .onChange(of: dshBridge.navigationNonce) { _, nonce in
+            guard nonce != lastHandledDSHNavigation else { return }
+            lastHandledDSHNavigation = nonce
+            if dshBridge.selectedSessionId != nil { shellTab = .dsh }
+        }
+        .task {
+            let nonce = dshBridge.navigationNonce
+            if lastHandledDSHNavigation < 0 {
+                lastHandledDSHNavigation = nonce
+                if dshBridge.selectedSessionId != nil { shellTab = .dsh }
+            } else if nonce != lastHandledDSHNavigation {
+                lastHandledDSHNavigation = nonce
+                if dshBridge.selectedSessionId != nil { shellTab = .dsh }
+            }
         }
         .sheet(item: $sandboxDetail) { command in
             SandboxCommandDetail(command: command)
@@ -404,8 +465,12 @@ struct ChatView: View {
                                   openAgents: openAgents, openUpdates: openUpdates)
                 }
             }
+            // The whole page leaves the compositing tree while the conversation is in front: a
+            // lingering footer/popover tip can otherwise draw over the first task card or its rows.
+            .opacity(home ? 1 : 0)
             .allowsHitTesting(home)
             .accessibilityHidden(!home)
+            .zIndex(home ? 1 : 0)
         }
         .contentShape(.rect)
         .gesture(TapGesture().onEnded { if adding { adding = false } else { writing = false } }, isEnabled: writing || adding)
@@ -1162,9 +1227,13 @@ struct ChatTranscript<Footer: View>: View {
                 }
                 if !text.isEmpty { MessageBubble(direction: .outgoing, text: text, tail: last) }
                 if last, delivered {
-                    Text("Delivered").font(.allo(.caption2, .medium)).foregroundStyle(Color(.secondaryLabel))
-                        .padding(.horizontal, 4).padding(.bottom, 4)
-                        .transition(.opacity)
+                    HStack(spacing: 3) {
+                        Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold))
+                        Text("Delivered").font(.allo(.caption2, .medium))
+                    }
+                    .foregroundStyle(Color(.tertiaryLabel))
+                    .padding(.horizontal, 4).padding(.bottom, 2)
+                    .transition(.opacity)
                 }
             }
             .padding(.top, item.startsRun ? 8 : 0)
@@ -1208,7 +1277,7 @@ struct ChatTranscript<Footer: View>: View {
         case .plan(let steps):
             let group = layout.groups[item.group]
             let current = live && entry.ended == nil && item.id == layout.lastPlan
-            TaskCard(title: entry.title ?? group.title ?? taskTitle ?? AppLocalization.text(LocalizedStringResource("Task")), steps: steps,
+            TaskCard(title: ChatView.sanitizedTaskTitle(entry.title) ?? ChatView.sanitizedTaskTitle(group.title) ?? ChatView.sanitizedTaskTitle(taskTitle) ?? AppLocalization.text(LocalizedStringResource("Task")), steps: steps,
                      state: TaskCardState(steps: steps, live: current, waiting: waiting, handedOver: handedOver,
                                           stopped: entry.stopped == true, saveFailed: entry.saveFailed == true || entry.failed == true,
                                           interrupted: entry.interrupted == true, succeeded: current ? nil : entry.succeeded),

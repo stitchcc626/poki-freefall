@@ -11,6 +11,9 @@ enum ChatMode: String, CaseIterable, Identifiable, Sendable {
     /// Let the model choose per step: phone automation tools and the sandbox shell are both
     /// available, so it can switch between iOS automation and the Linux sandbox freely.
     case auto
+    /// Send the message to the paired DeepSeek Harness host over the bridge instead of handling it
+    /// on this iPhone. The composer switches to the DSH tab and hands the words to DSHBridge.
+    case remoteDSH
 
     var id: String { rawValue }
 
@@ -28,6 +31,7 @@ enum ChatMode: String, CaseIterable, Identifiable, Sendable {
         case .automation: AppLocalization.text(LocalizedStringResource("iOS Automation"))
         case .sandbox: AppLocalization.text(LocalizedStringResource("Sandbox"))
         case .auto: AppLocalization.text(LocalizedStringResource("AI Decides"))
+        case .remoteDSH: AppLocalization.text(LocalizedStringResource("Remote DSH"))
         }
     }
 
@@ -37,6 +41,7 @@ enum ChatMode: String, CaseIterable, Identifiable, Sendable {
         case .automation: AppLocalization.text(LocalizedStringResource("Run automation on iOS"))
         case .sandbox: AppLocalization.text(LocalizedStringResource("Handle the request in the sandbox"))
         case .auto: AppLocalization.text(LocalizedStringResource("Let AI decide: iOS automation or sandbox"))
+        case .remoteDSH: AppLocalization.text(LocalizedStringResource("Send to remote DSH"))
         }
     }
 
@@ -45,6 +50,7 @@ enum ChatMode: String, CaseIterable, Identifiable, Sendable {
         case .automation: "iphone"
         case .sandbox: "terminal"
         case .auto: "sparkles"
+        case .remoteDSH: "desktopcomputer"
         }
     }
 }

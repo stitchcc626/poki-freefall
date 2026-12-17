@@ -48,3 +48,31 @@
 
 ## 5. 已知限制
 - 明文 ws:// + token（仅可信局域网）；不支持附件/流式推送（App 通过轮询 session.get 刷新详情）；DSH→App 多连接时只发给首个已 hello 连接；dshVersion 可能为 unknown。
+
+## 6. 插件 1.1.0 优化（2026-12-17 晚）
+
+### 6.1 界面与体验
+- 新增 DSH Web 客户端 `client.js`（`dsh.client` 声明，`settings.section` 注册）：「设置 → Poki 手机桥」面板。
+- 面板内容：DSH 在线 / App 在线徽标，已连接设备数、手机名与 App 版本、DSH 会话数、请求/失败/运行时长；配对信息卡（监听地址、局域网地址下拉、Token 打码/显示/复制、复制地址、复制 ws 地址、轮换 Token、断开所有客户端、配对文件路径）；模型工具说明；最近活动（时间、方向、方法、耗时、详情/来源 IP）。
+- 配对地址排序：优先 192.168/10/172.16 私网并偏向 Wi-Fi/以太网，YouTu/WSL 等虚拟网卡靠后；真机截图显示默认 `192.168.0.200:48765`。
+- 插件元数据：locale 描述补全能力/使用/安全/限制；`docs/DETAIL.md` 改为规范的单图详情，`docs/DETAIL.zh.md` 与 `docs/preview.svg` 新增。
+
+### 6.2 后端健壮性与可观测性
+- 内存环形活动日志最近 80 条（连接/hello/断开/手机→DSH 方法/DSH→手机请求），记录耗时、结果码、来源 IP，不记录消息正文与 token；插件重载后清空。
+- 统计：`stats`（startedAt、totalConnections、totalRequests、failedRequests、totalAppRequests、totalAppFailures、methods），`poki_bridge_status` 附带上报（connections/requests/failed/appRequests/appFailures/uptimeMs）。
+- 限流：每连接每秒最多 120 个请求，超出返回 `{code:"busy"}`。
+- 多设备：`pickAppConn` 在多个已 hello 且心跳未超时的连接中选择 `lastSeen` 最新者；断开后 `refreshStateFromClients` 切换到下一个；`hello` 记录设备名/版本、断开保留最后设备信息。
+- Token 轮换：`rotateToken` 生成新 24 字节 base64url token、写回 `~/.dsh/poki-bridge.json`、断开所有客户端；旧 token 立即失效。`disconnectApps` 断开全部客户端（App 持有有效 token 时自动重连）。
+- DSH 同源面板路由（经 `connection.requestRejection` 鉴权）：`GET /poki-bridge/status`、`/pairing`、`/activity`，`POST /poki-bridge/action`（`rotate-token`/`disconnect-apps`/`refresh`）。
+
+### 6.3 安装 / 卸载 / 体检脚本
+- `scripts/install.ps1`：创建/校正 profile `node_modules\poki-dsh-bridge` junction（不覆盖真实目录），备份 `cordis.patch.yml`，去除旧的手工块并写入受管 `# >>> poki-dsh-bridge` insert 块（含 `managed-at` 时间戳以触发热重载）；重复执行幂等。
+- `scripts/uninstall.ps1`：删除受管块并备份，仅移除 junction（不删除源目录）；`-DeletePairing` 可删除配对文件。
+- `scripts/doctor.mjs`：检查 Node 版本、包文件、`dsh.client` 声明、配对文件/Token、`/health`（DSH 在线）、profile patch 与 junction；本次实跑 `DOCTOR_OK`。
+
+### 6.4 验证
+- 自动化：`node test/ws-test.mjs` → **ALL TESTS PASSED (28 steps)**；新增面板步骤覆盖 `/poki-bridge/status|pairing|activity`、401 鉴权、活动不含 token、`rotate-token` 后旧 token 被拒绝且新 token 可重连并写回配对文件；修正测试 mock 的 `ctx.effect` 以收集全部 disposer。
+- 真实 DSH：profile patch 规范化后热加载，插件 `/health` 显示 `version:"1.1.0"`、`appOnline:true`、`clients:1`；设置面板在真实桌面 DSH 中打开并截图确认状态卡、配对卡（默认 192.168.0.200:48765）、模型工具、最近活动（手机→DSH `dsh.sessions.list`、hello iPhone · app 3.0 (11)、连接）。
+- 真实 iPhone 回归（3.0 (11)，插件重载后自动重连）：`poki_app status` 在线、设备 iPhone；`sessions` 返回 5 个真实会话；`set_mode sandbox`/`get_mode`、`sleep 20` 运行中 `stop` 后 `running=false`、恢复 `auto`；空闲后发送短消息约 12 秒内收到 assistant 回复 `BRIDGE_V11_OK`。
+- 说明：本次未执行 `rotate-token` 于真实配对环境（会断开真实 iPhone 并要求重新扫码/填 Token；已在自动化测试覆盖）；真实 DSH 面板点击「轮换 Token」「断开所有客户端」的 UI 按钮未逐一实际点击。
+- 真实卸载/重装：`uninstall.ps1` 删除受管 insert 行与 junction 后，`http://127.0.0.1:48765/health` 连接失败（端口关闭）；`install.ps1` 重新创建 junction、写入受管块后 `/health` 返回 1.1.0 且 `appOnline:true, clients:1`（真实 iPhone 自动重连）；`doctor.mjs` 输出 `DOCTOR_OK`。

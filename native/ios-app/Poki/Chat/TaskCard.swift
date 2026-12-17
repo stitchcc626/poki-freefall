@@ -113,14 +113,32 @@ struct TaskCard: View {
                 .padding(min(16, cardInset + 2))
                 .accessibilityElement(children: .combine)
             } else {
-                DisclosureGroup(isExpanded: Binding(get: { isOpen }, set: { open = $0 })) {
-                    VStack(alignment: .leading, spacing: 10) { details }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 10)
-                } label: {
-                    header
+                // The header and the steps are laid out by this VStack, not by DisclosureGroup:
+                // a system disclosure label can report a shorter height than its wrapped header,
+                // overlapping the first step rows. Button + conditional details keep the folded
+                // height exact and the expanded content always starts 10 pt under the header.
+                VStack(alignment: .leading, spacing: 0) {
+                    Button { withAnimation(.snappy) { open = !isOpen } } label: {
+                        HStack(alignment: .center, spacing: 8) {
+                            header
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(.tertiaryLabel))
+                                .rotationEffect(.degrees(isOpen ? 180 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(Text(isOpen ? "Expanded" : "Collapsed"))
+                    .accessibilityHint(Text(isOpen ? "Hides the steps" : "Shows the steps"))
+                    if isOpen {
+                        VStack(alignment: .leading, spacing: 10) { details }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 10)
+                            .transition(.opacity)
+                    }
                 }
-                .tint(Color(.tertiaryLabel))
                 .padding(.vertical, min(16, cardInset))
                 .padding(.horizontal, min(18, cardInset))
             }
@@ -136,7 +154,9 @@ struct TaskCard: View {
             mark
             VStack(alignment: .leading, spacing: over ? 2 : 1) {
                 Text(verbatim: title).font(.allo(.subheadline, .semibold)).foregroundStyle(ink).lineLimit(big ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: true)
                 subline.font(over ? .footnote : .caption).foregroundStyle(soft).lineLimit(big ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !usedSkills.isEmpty {
                     TaskCardSkillLine(skills: usedSkills, onBlue: blue, big: big)
                         .accessibilityIdentifier("taskCard.skillUse")
@@ -154,6 +174,10 @@ struct TaskCard: View {
             if !big, !over || asker != nil { pill }
             if over { ending }
         }
+        // The title/subtitle column keeps its full wrapped height, so the steps below never rise
+        // into the header at large text sizes or when the subtitle wraps.
+        .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(1)
     }
 
     /// How a task ended, at the end of its result row: a green tick, an orange mark or a grey stop. A

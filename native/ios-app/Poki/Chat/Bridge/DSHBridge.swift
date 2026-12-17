@@ -69,6 +69,8 @@ final class DSHBridge {
     static let hostKey = "dsh.bridge.host"
     static let portKey = "dsh.bridge.port"
     static let tokenKey = "dsh.bridge.token"
+    private static let lastPhoneModeKey = "dsh.bridge.lastPhoneMode"
+    private static let phoneModes: Set<String> = ["automation", "sandbox", "auto"]
 
     var host: String {
         didSet { UserDefaults.standard.set(host, forKey: Self.hostKey) }
@@ -91,6 +93,16 @@ final class DSHBridge {
     private(set) var isRefreshing = false
     private(set) var isSending = false
 
+    /// The DSH session the chat workspace is showing. Kept in memory only (not persisted) so a
+    /// fresh launch does not jump into the DSH tab; a stale id is resolved by the UI (most recent
+    /// session) and by sendFromHome before a message is sent.
+    private(set) var selectedSessionId: String?
+    /// Bumped whenever a non-empty session is selected; the home sidebar observes it to open the
+    /// DSH chat after a session is picked outside the DSH tab.
+    private(set) var navigationNonce = 0
+    /// The most recently loaded copy of the selected session, for the chat workspace and home views.
+    private(set) var selectedSessionDetail: DSHSessionDetail?
+
     var dshOnline: Bool { status == .online }
     var deviceName: String { UIDevice.current.name }
     var appVersion: String {
@@ -104,6 +116,7 @@ final class DSHBridge {
     @ObservationIgnored private var receiveTask: Task<Void, Never>?
     @ObservationIgnored private var heartbeatTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var selectionLoadTask: Task<Void, Never>?
     @ObservationIgnored private var pending: [String: CheckedContinuation<[String: Any], Error>] = [:]
     @ObservationIgnored private var wantsConnection = false
     @ObservationIgnored private var lastPongAt: Date?
@@ -345,7 +358,7 @@ final class DSHBridge {
         case "app.status":
             return (true, [
                 "online": true,
-                "mode": ChatMode.current.rawValue,
+                "mode": phoneModeRawValue(),
                 "running": chat.running,
                 "sessionId": chat.sessionID,
                 "appVersion": appVersion,
@@ -398,19 +411,117 @@ final class DSHBridge {
             chat.stop()
             return (true, ["accepted": true], nil)
         case "app.mode.set":
-            guard let raw = payload["mode"] as? String, let mode = ChatMode(rawValue: raw) else {
+            // Only the three phone execution modes are valid here. ChatMode may also carry a
+            // remote-DSH mode for this app's own UI; that is not something DSH can select remotely.
+            guard let raw = payload["mode"] as? String,
+                  Self.phoneModes.contains(raw),
+                  let mode = ChatMode(rawValue: raw) else {
                 return (false, [:], "mode must be automation, sandbox or auto")
             }
             ChatMode.current = mode
-            return (true, ["mode": mode.rawValue], nil)
+            rememberPhoneMode(raw)
+            return (true, ["mode": raw], nil)
         case "app.mode.get":
-            return (true, ["mode": ChatMode.current.rawValue], nil)
+            return (true, ["mode": phoneModeRawValue()], nil)
         default:
             return (false, [:], "unknown method: \(method)")
         }
     }
 
+    // MARK: Phone execution mode
+
+    private func rememberPhoneMode(_ raw: String) {
+        guard Self.phoneModes.contains(raw) else { return }
+        UserDefaults.standard.set(raw, forKey: Self.lastPhoneModeKey)
+    }
+
+    /// The phone execution mode DSH may see. When this app is showing its own remote-DSH mode,
+    /// report the last real phone execution mode (default auto) instead of that UI mode.
+    private func phoneModeRawValue() -> String {
+        let current = ChatMode.current.rawValue
+        if Self.phoneModes.contains(current) {
+            rememberPhoneMode(current)
+            return current
+        }
+        let remembered = UserDefaults.standard.string(forKey: Self.lastPhoneModeKey) ?? ""
+        return Self.phoneModes.contains(remembered) ? remembered : "auto"
+    }
+
     // MARK: Phone-side methods (DSH sessions)
+
+    /// Pick the DSH session shown in the chat workspace. Empty/nil clears the selection; a non-empty
+    /// id bumps navigationNonce and starts loading that session in the background.
+    func selectSession(_ id: String?) {
+        let trimmed = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let next = trimmed.isEmpty ? nil : trimmed
+        let changed = next != selectedSessionId
+        selectedSessionId = next
+        if changed { selectedSessionDetail = nil }
+        selectionLoadTask?.cancel()
+        selectionLoadTask = nil
+        guard let next else { return }
+        navigationNonce += 1
+        guard dshOnline else { return }
+        selectionLoadTask = Task { [weak self] in
+            guard let self else { return }
+            let detail = await self.fetchSession(next, maxMessages: 120)
+            guard !Task.isCancelled, self.selectedSessionId == next, let detail else { return }
+            self.selectedSessionDetail = detail
+        }
+    }
+
+    /// Load the selected session now and cache it; returns nil when nothing is selected or the
+    /// request fails (leaving the previous detail visible).
+    @discardableResult
+    func loadSelectedSession(maxMessages: Int = 120) async -> DSHSessionDetail? {
+        guard let id = selectedSessionId else { return nil }
+        let detail = await fetchSession(id, maxMessages: maxMessages)
+        guard let detail else { return nil }
+        if selectedSessionId == id { selectedSessionDetail = detail }
+        return detail
+    }
+
+    private var sessionsByActivity: [DSHSessionInfo] {
+        dshSessions.sorted { a, b in
+            if a.running != b.running { return a.running && !b.running }
+            return (a.updatedAt ?? .distantPast) > (b.updatedAt ?? .distantPast)
+        }
+    }
+
+    /// Send text into DSH from the home screen. With no valid selection it picks the most active
+    /// session, or creates a new one; then it sends and refreshes the session and its messages.
+    @discardableResult
+    func sendFromHome(_ text: String) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard dshOnline else {
+            lastError = BridgeError.offline.localizedDescription
+            return false
+        }
+        var target = selectedSessionId
+        let valid = target.map { id in dshSessions.contains(where: { $0.id == id }) } ?? false
+        if !valid {
+            await refreshSessions()
+            if let recent = sessionsByActivity.first {
+                selectSession(recent.id)
+                target = recent.id
+            } else if let created = await newDshSession() {
+                selectSession(created)
+                target = created
+            } else {
+                if lastError == nil {
+                    lastError = AppLocalization.text(LocalizedStringResource("No DSH session is available to send to."))
+                }
+                return false
+            }
+        }
+        let ok = await sendToDsh(trimmed, sessionId: target)
+        if ok {
+            _ = await loadSelectedSession(maxMessages: 120)
+            await refreshSessions()
+        }
+        return ok
+    }
 
     func refreshSessions() async {
         guard dshOnline else { return }
@@ -441,14 +552,19 @@ final class DSHBridge {
             guard let session = payload["session"] as? [String: Any] else { return nil }
             let messages = (session["messages"] as? [[String: Any]] ?? []).enumerated().compactMap { index, item -> DSHMessage? in
                 guard let text = item["text"] as? String else { return nil }
+                let role = ((item["role"] as? String) ?? "assistant").lowercased()
+                guard ["user", "assistant", "tool"].contains(role) else { return nil }
+                let kind = (item["kind"] as? String)?.lowercased() ?? ""
+                if kind.contains("system") { return nil }
                 return DSHMessage(
                     id: "\(index)-\(item["seq"] ?? index)",
-                    role: (item["role"] as? String) ?? "assistant",
+                    role: role,
                     text: text,
                     time: Self.date(fromMillis: item["time"]),
                     kind: item["kind"] as? String
                 )
             }
+            lastError = nil
             return DSHSessionDetail(
                 id: (session["id"] as? String) ?? id,
                 title: (session["title"] as? String) ?? id,

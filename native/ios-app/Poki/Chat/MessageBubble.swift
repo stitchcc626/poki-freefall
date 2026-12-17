@@ -29,10 +29,12 @@ struct MessageBubble: View {
             if direction == .incoming {
                 answer
                     .font(.allo(.body))
+                    .lineSpacing(3)
                     .tint(Tint.blueText)
                     .foregroundStyle(Color(.label))
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, min(12, verticalInset))
+                    .padding(.vertical, min(14, verticalInset + 2))
                     .padding(.horizontal, min(18, horizontalInset))
                     .pokiBubble(tail: tail)
                     .contextMenu { copyButton { UIPasteboard.general.string = text } }
@@ -43,10 +45,11 @@ struct MessageBubble: View {
             } else {
                 (direction == .outgoing ? withCapsules : Text(rendered))
                     .font(.allo(.body))
+                    .lineSpacing(3)
                     .accessibilityLabel(Text(verbatim: text))
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(direction == .guest ? Tint.onSolid : Color.white)
-                    .padding(.vertical, min(12, verticalInset))
+                    .padding(.vertical, min(13, verticalInset + 1))
                     .padding(.horizontal, min(18, horizontalInset))
                     .background(direction == .guest ? Tint.solid : Tint.blue, in: shape)
                     // The bubble is one flat layer with its own outline, so the lifted copy of it (the
@@ -70,10 +73,10 @@ struct MessageBubble: View {
         if parts.count == 1, case .text(let words) = parts[0] {
             Text(words)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 ForEach(parts.indices, id: \.self) { i in
                     switch parts[i] {
-                    case .text(let words): Text(words)
+                    case .text(let words): Text(words).lineSpacing(3)
                     case .table(let alignments, let rows): AnswerTable(alignments: alignments, rows: rows)
                     }
                 }
