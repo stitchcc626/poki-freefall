@@ -62556,6 +62556,22 @@
           }
         }
       }
+    },
+    "Tools used: %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已调用 %lld 个工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已呼叫 %lld 個工具"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

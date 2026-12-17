@@ -76,3 +76,28 @@
 - 真实 iPhone 回归（3.0 (11)，插件重载后自动重连）：`poki_app status` 在线、设备 iPhone；`sessions` 返回 5 个真实会话；`set_mode sandbox`/`get_mode`、`sleep 20` 运行中 `stop` 后 `running=false`、恢复 `auto`；空闲后发送短消息约 12 秒内收到 assistant 回复 `BRIDGE_V11_OK`。
 - 说明：本次未执行 `rotate-token` 于真实配对环境（会断开真实 iPhone 并要求重新扫码/填 Token；已在自动化测试覆盖）；真实 DSH 面板点击「轮换 Token」「断开所有客户端」的 UI 按钮未逐一实际点击。
 - 真实卸载/重装：`uninstall.ps1` 删除受管 insert 行与 junction 后，`http://127.0.0.1:48765/health` 连接失败（端口关闭）；`install.ps1` 重新创建 junction、写入受管块后 `/health` 返回 1.1.0 且 `appOnline:true, clients:1`（真实 iPhone 自动重连）；`doctor.mjs` 输出 `DOCTOR_OK`。
+
+## 7. 3.0 build 12–14：DSH 内嵌聊天、内部消息过滤、附件上传与工具折叠
+
+### 7.1 build 12（2026-12-18）
+- DSH 标签改为内嵌聊天工作区：会话切换/新建、用户/DSH 气泡、发送中/已发送/失败重试、运行中停止、自动轮询；配对与本机会话移入设置页。
+- 侧边栏统一记录：`远端 DSH` 分组（DSH 胶囊、在线/运行点、刷新、点击进入 DSH 聊天）与 `本机记录` 分组（保留按天分组的本地会话）；首页模式菜单新增 `远端 DSH`（`ChatMode.remoteDSH`），选中后发送的消息切到 DSH 标签并走 `sendFromHome`。
+- 首页聊天视觉：`MessageBubble` 调整行距/内边距与送达状态，`TaskCard` 折叠态改为显式 VStack 修复头部与步骤重叠，`HomePage` 在对话出现时隐藏以防叠层；新增 `isSystemPromptLeak`/`sanitizedTaskTitle` 过滤系统提示词标签与异常任务标题。
+- 真机：用户确认 build 12「基本正常」；随后反馈截图显示 DSH 消息流混入子代理完成通知（大蓝用户气泡）与大量工具输出，转入 7.2 修复。
+
+### 7.2 消息流过滤（插件 1.1.0 热修，2026-12-18）
+- 根因：DSH `user/message` 带 `source`，真人输入为 `kind: 'user'`；子代理完成通知为 `subagent-settled`，运行时上下文/团队消息/待办提醒/代理消息等也是合成 user 消息；旧日志无 source 时还可能用固定前缀帧。
+- 插件 `convertRecords` 仅保留 `source.kind === 'user'`（或 source 缺失且不是已知合成帧）的 user 消息；`assistant` 与 `tool` 不变。附件-only 用户消息显示为 `[附件]`。
+- 长会话：`dsh.session.get` 读取最多 500 条原始事件，并只保留最近 12 条 `tool-call` 与 8 条 `tool-result` 后再按 `maxMessages` 裁剪，避免工具事件把真人提问挤出窗口。
+- 验证：真实当前会话 probe 在 120 条窗口从「user 0 / tool 103 / assistant 17」变为「user 3 / tool 20 / assistant 97」，`SYNTHETIC_USER_LEAKS 0`；用户确认 DSH 聊天流「基本正常」，剩余诉求为上传文件与工具代码暴露过多。
+
+### 7.3 build 13（附件上传，2026-12-18）
+- 协议扩展（向后兼容）：`dsh.message.send` 增加可选 `files: [{name, mediaType, data(base64)}]`；`text` 可为空。图片（`image/png|jpeg|webp|gif`）作为 DSH prompt 的 `image` 内容块；其他文件由插件调用真实 DSH `ctx.fileUploads.uploadStream({sessionId, name, data})` 换 `receiptId`，作为 `file` 内容块与文本一起进入同一 prompt。单文件 ≤5 MB、最多 6 个、单帧 ≤10 MB。
+- iOS：DSHBridge 增加 `DSHAttachment` 与 `sendToDsh(_:sessionId:files:)`（有附件时超时 45s）；DSHBridgeView 增加回形针菜单（照片图库/文件）、附件条、错误条、发送/失败重试、单文件/合计/数量限额；照片压缩为 JPEG（最长边 1600、质量 0.72）。
+- 自动化：`node test/ws-test.mjs` → ALL TESTS PASSED (29 steps)，新增 mock `fileUploads` 用例验证文本文件上传 receipt、图片 base64 内容块、仅附件消息、空/非法输入拒绝。
+- 真实 DSH 上传链路：通过桥 WebSocket 新建会话，上传仅含暗号的 `secret.txt` 并让 DSH 读取回复；DSH 实际调用工具读到文件，assistant 回复 `MANGO-7319`，`UPLOAD_CHAIN OK`。
+- 发布：build 13 IPA 118,378,651 B，SHA-256 `2515aecab6dd85ac47b30c8c34c5426218c5cbdd9065d0b565090a9b72f0a281`；GitHub Release 486734016 / Gitee 1469761；Gitee 清理 `app-3.0-beta.7` 旧附件。
+
+### 7.4 build 14（工具折叠，2026-12-18）
+- 用户反馈回形针菜单可打开，但「暴露工具很多代码不好看不友好」。DSHBridgeView 将工具消息从默认对话流移出：默认只显示 user/assistant；所有工具折叠为一条「已调用 N 个工具」胶囊，点开仅显示最近工具的压缩名称（截断首行、去掉参数/代码主体），不展示 run_code 全文。
+- build 14 IPA 构建中；真机验证（上传 + 工具折叠）完成后续记。

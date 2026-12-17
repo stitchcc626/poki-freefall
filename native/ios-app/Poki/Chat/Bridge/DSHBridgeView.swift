@@ -25,6 +25,7 @@ struct DSHBridgeView: View {
     @State private var showFilePicker = false
     @State private var attachmentError: String?
     @State private var readingAttachments = false
+    @State private var showToolDetails = false
     @FocusState private var inputFocused: Bool
 
     private let maxFileBytes = 5 * 1024 * 1024
@@ -264,6 +265,61 @@ struct DSHBridgeView: View {
         }
     }
 
+    /// The conversation proper: only human prompts and DSH replies. Tool calls/results are folded
+    /// into one summary pill so raw run_code bodies never dominate the phone chat.
+    private var conversationMessages: [DSHBridge.DSHMessage] {
+        visibleMessages.filter { $0.role.lowercased() != "tool" }
+    }
+
+    private var toolMessages: [DSHBridge.DSHMessage] {
+        visibleMessages.filter { $0.role.lowercased() == "tool" }
+    }
+
+    /// A compact one-line tool label for the expanded summary (never the whole code body).
+    private func compactToolLabel(_ message: DSHBridge.DSHMessage) -> String {
+        let first = message.text.split(separator: "\n").first.map(String.init) ?? message.text
+        let cut = first.split(separator: "{").first.map(String.init) ?? first
+        return String(cut.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+    }
+
+    private var toolSummaryPill: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { showToolDetails.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(verbatim: String(format: AppLocalization.text(LocalizedStringResource("Tools used: %lld")), toolMessages.count))
+                        .font(.system(size: 11, weight: .semibold))
+                    Spacer(minLength: 4)
+                    Image(systemName: showToolDetails ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(Color(.secondaryLabel))
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: String(format: AppLocalization.text(LocalizedStringResource("Tools used: %lld")), toolMessages.count)))
+
+            if showToolDetails {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(toolMessages.suffix(24)) { tool in
+                        Text(verbatim: compactToolLabel(tool))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(Color(.secondaryLabel))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 11).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.tertiarySystemFill).opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var selectedIsRunning: Bool {
         bridge.selectedSessionId != nil && bridge.selectedSessionDetail?.running == true
     }
@@ -298,7 +354,7 @@ struct DSHBridgeView: View {
                       title: AppLocalization.text(LocalizedStringResource("Choose a DSH session")),
                       detail: AppLocalization.text(LocalizedStringResource("Tap the session button above or + to start a new DSH conversation.")))
         } else if let detail = bridge.selectedSessionDetail, detail.id == bridge.selectedSessionId {
-            if visibleMessages.isEmpty, pendingMessage == nil {
+            if conversationMessages.isEmpty, pendingMessage == nil {
                 stateView(icon: "tray",
                           title: AppLocalization.text(LocalizedStringResource("This DSH session has no messages yet.")),
                           detail: AppLocalization.text(LocalizedStringResource("Send a message below to start the conversation.")))
@@ -324,7 +380,10 @@ struct DSHBridgeView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    ForEach(visibleMessages) { message in
+                    if !toolMessages.isEmpty {
+                        toolSummaryPill
+                    }
+                    ForEach(conversationMessages) { message in
                         messageBubble(message).id(message.id)
                     }
                     if shouldShowPending, let pending = pendingMessage {
@@ -335,7 +394,7 @@ struct DSHBridgeView: View {
                 .padding(.vertical, 14)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: visibleMessages.count) { _, _ in
+            .onChange(of: conversationMessages.count) { _, _ in
                 scrollToBottom(proxy)
             }
             .onChange(of: shouldShowPending) { _, _ in
