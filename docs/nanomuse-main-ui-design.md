@@ -270,3 +270,8 @@ struct SandboxCommand: Codable, Equatable, Identifiable {
 | Poki 模式（build 6） | `ChatMode.swift`（键 `chat.mode`、默认 automation） |
 | Poki 沙盒 API 与流式回调节点 | `LinuxSandbox.swift:121`（`onLine`）；`LinuxShellExecutor.swift:39-83`（`onLine`/`onSpawn`）；`ChatModel.swift` `performCall` 的 `case "shell"` |
 | 构建链（实施时） | `20261216_v1/scripts/wsl-build.sh`：`sync → assets → stubcodex → xcodegen → xcodegen2 → build3` |
+
+## 7. 实施记录（2026-12-17，3.0 build 7）
+
+- 已按本设计在 `native/ios-app` 落地（多智能体协同：sandbox-core / sandbox-ui / shell-chrome + lead 集成）。落点见 `docs/freefall-poki.md` §22、`docs/github-updates.md` 3.0 build 7 验证记录。
+- 实际取舍：① 浮层头部中栏沿用 `PokiHead`（保持 PokiFlight 的 `picturePlace(.top)` 锚点与名称菜单），右侧 `•••` 菜单项为“新对话 + Outfits”（复用既有键）；② 三标签浮胶囊 `ShellTabBar` 位于 composer 下方、随 `writing`（键盘）隐藏，内容滚过顶部依赖 iOS 26 的 `safeAreaBar`/软滚动边缘（iOS < 26 为安全区 inset）；③ Files 房间用 `PokiFsRouter` 的 host 目录做只读列表/进入/预览（文本≤64KB、图片、其它仅信息），刷新按 `sessionID|path`；④ `ANSIText` 中 SGR 30/90（黑）忽略不改色；卡片输出为 executor `onLine` 原始行（最终 `(exit code: N)` 等附注不进卡片，由状态/徽标表达）。

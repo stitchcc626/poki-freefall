@@ -48,6 +48,22 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 7 — 主界面新壳层 + Linux 沙盒命令行流式输出）
+
+### 3.0 build 7（nanoMuse 式壳层：Chat / Console / Files + 沙盒命令流式卡，多智能体协同实现）
+- 多智能体协同：3 名子智能体并行实现——`sandbox-core`（SandboxCommand + ChatModel 流式/停止/恢复 + LinuxSandbox 取消加固）、`sandbox-ui`（ANSIText + 命令卡/详情/ConsoleRoom/FilesRoom + SandboxConsoleTests）、`shell-chrome`（ChatShellTab / ShellTabBar / ChatHeaderBar）；主智能体定接口契约（implementation-contract.md）、改 `ChatView` 集成（`shellContent`、浮层头部、底栏、Console/Files 层、`.sandbox` 行、详情 sheet）、补本地化、构建与发版。
+- 代码推送：`main` = `0c595e1`（`feat(shell): Muse-style Chat/Console/Files shell with streaming sandbox command cards (3.0 build 7)`），tag `app-3.0-beta.7` → `0c595e1`；GitHub 与 Gitee 的 main/tag 均已推送。
+- 新文件：`Poki/Chat/Sandbox/{SandboxCommand,ANSIText,SandboxCommandCard,SandboxCommandDetail,ConsoleRoom,FilesRoom}.swift`、`Poki/Chat/Shell/{ChatShellTab,ShellTabBar,ChatHeaderBar}.swift`、`PokiTests/SandboxConsoleTests.swift`。
+- 修改：`ChatModel.swift`（`ChatEntry.Kind.sandbox(SandboxCommand)`；`performCall` 的 `shell` 插入 running 条目 + `onLine` 经 `SandboxLineBuffer` 约 80ms 一批写回 entries；`stop` 调 `LinuxSandbox.cancel(session:)` 并立即标 cancelled（后台返回不覆盖）；`applyRestoredSession` 对 `.sandbox` 调 `normalizeForRestore()`（running → interrupted）；`timeout_ms` 缺省修正为 300_000 ms）；`ChatView.swift`（`shellContent` 壳层、`ChatHeaderBar` 替换 ChatTopBar、`ShellTabBar` 在 composer 下方且 `writing` 时隐藏、Console/Files 房间层、ChatTranscript 的 `.sandbox` 行、`.sheet(item:)` 详情、切换会话回 Chat）；`PokiDetailsView.swift`（搜索索引 `searchableText` 与 `author` 补 `.sandbox`）；`LinuxSandbox.swift`（cancel epoch + cancelledIDs 关闭 prepare/等槽与 spawn→pid 窗口竞态）；`Shared/Localizable.xcstrings`（新增 21 键 × en/zh-Hans/zh-Hant）；`Shared/ReleaseNotes.json`；`project-base.yml`（CURRENT_PROJECT_VERSION = 7）。
+- 构建：`sync → assets → stubcodex → xcodegen → xcodegen2 → build3` → BUILD SUCCEEDED（首次应用源码即通过；补 2 个文案键重建再次通过）。
+- 包内校验（`Poki-external-3.0-7.ipa`）：`LaunchScreen.storyboardc`、`Assets.car`、Widget `Assets.car`、`alpine-rootfs.zip`、`libvdso.so.elf` 均在；Info.plist `3.0 (7)` + `nz.zheha.pokifreefall`；`ReleaseNotes.json` 13 条、首条 `app-3.0-beta.7`；二进制含 `chat.more`(1)、`shell.tab.`(2)、`Sandbox Command`(1)、`View full output in Console`(1)、`Jump to latest`(1)、`chat.mode`(3)。
+- 测试：新增 `PokiTests/SandboxConsoleTests.swift`（ANSIText + SandboxCommand 用例；`swiftc -parse` 0 error，本机工具链无 XCTest 宿主未运行）；独立 Swift 自测（WSL Linux Swift 6.4.3 编译真实 `SandboxCommand.swift` + `ANSIText.swift` + harness）31 项断言全过（ALL_OK：颜色/粗体/暗淡、`\r` 覆盖、退格、Tab、非 SGR CSI/OSC 丢弃、未知 SGR 忽略、亮色、中文；追加/finish/恢复/Codable 往返/头尾 32KB 截断/截断后追加/中文截断与边界）。
+- GitHub Release：`app-3.0-beta.7` prerelease（id 486103369），资产 `Poki-external-3.0-7.ipa`（116,482,254 字节）+ `SHA256SUMS`。
+- Gitee Release：`app-3.0-beta.7`，part1 60,000,000 + part2 56,482,254 + `SHA256SUMS`。
+- SHA-256（双源一致，匿名校验）：`0ee64fd2262a7daffdc52fdf087466b49c77504b759b09dad1fd1c5708115a96`（GH_SUMS / GH_IPA / GITEE_JOIN 均 MATCH）。
+- 未实测项（无真机）：真机壳层观感、安全区与 iOS 26 软滚动边缘、键盘弹出/收起时底栏隐藏、Files 预览各文件类型、停止取消竞态的实际时序；未运行 XCTest 宿主。
+- 与设计稿的取舍：头部中栏沿用 `PokiHead`（保住 Bear 飞行动画锚点与名称菜单）；右侧 `•••` 菜单为新对话 + Outfits（复用既有键）；底栏在 composer 之下、`writing` 时隐藏；内容滚过头部依赖 iOS 26 `safeAreaBar`/软滚动边缘（旧系统为安全区 inset）。
+
 ## 验证记录（2026-12-17，3.0 build 6 — 输入区模式选择：iOS 自动化 / 沙箱处理）
 
 ### 3.0 build 6（输入区「处理方式」模式按钮 + 按模式分流）
