@@ -48,6 +48,24 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-17，3.0 build 11 — DSH 底部标签页与页面改版）
+
+- 提交 `5c38ed8`；tag `app-3.0-beta.11`；IPA `Poki-external-3.0-11.ipa` 118,183,079 B，SHA-256 `c98d99ccaccdf34a24e63ada2733e95eda36e4043c585e183e2ce3dd8f479453`。
+- 改动：`ChatShellTab` 新增 `.dsh`（第四项，Chat/Console/Files/DSH，符号 personalhotspot）；`ChatView` 的 `shellContent` 在 DSH 标签内嵌 `DSHBridgeView(embedded:true)`，右上角菜单「DSH 互联」切到该标签；会话变化不再把 DSH 标签踢回 Chat。
+- 页面改版：状态卡（在线/连接中/离线、设备、统计、连接/断开、可展开地址/端口/Token）、分段切换（DSH 会话/手机端会话）、卡片式会话列表（运行中优先、刷新/新建）、气泡式会话详情（用户/DSH/工具消息、2 秒轮询、输入框与运行中停止按钮）、本机会话卡片与切换。
+- 构建：WSL simbox xcodebuild **BUILD SUCCEEDED**；Info.plist 3.0 (11)；ReleaseNotes.json 17 条首条 `app-3.0-beta.11`；二进制含 personalhotspot(2)、dsh.sessions.refresh、chat.more.dshbridge、DSH Bridge、dsh.bridge.host、Message DSH 等标记。
+- 发布：GitHub Release `app-3.0-beta.11`（id 486414275）；Gitee Release `app-3.0-beta.11`（id 1468870，part1 60,000,000 + part2 58,183,079 + SHA256SUMS）。Gitee  quota 清理：删除 `app-3.0-beta.5` 的 3 个旧附件（115,957,344 B）。
+- 真机：用户更新到 3.0 (11) 并确认底部 DSH 标签页显示正常、DSH 在线；`poki_app status` 显示 `appVersion:"3.0 (11)", appOnline:true`。
+
+## 验证记录（2026-12-17，3.0 build 10 — DSH ↔ Poki 双向互联）
+
+- 提交 `b39f758`；tag `app-3.0-beta.10`；IPA `Poki-external-3.0-10.ipa` 117,951,183 B，SHA-256 `28391c563a094024e93e1a2f515b02fcb60b1459c05eb323bbad12ef37207e05`。
+- 改动：新增 iOS `Poki/Chat/Bridge/DSHBridge.swift` + `DSHBridgeView.swift`（URLSessionWebSocketTask、hello/心跳/重连、请求关联、app.* 反向处理、DSH 会话列表/详情/发送/停止/新建、本机会话列表）；菜单新增「DSH 互联」；本地化 27 键；`project-base.yml` 版本 10。
+- DSH 插件（工作区 `20261217_v1/poki-dsh-bridge`）：零依赖 Node HTTP/WS（RFC6455 手写帧）、Token 鉴权、`poki_app`/`poki_bridge_status` 工具、sessionController 会话控制、app.* 转发；`node test/ws-test.mjs` 26 步全绿；本机 profile 手动 junction+patch 热加载成功（官方 plugin_manager 因内置 pnpm 缺失失败，README 已补手动安装/卸载兜底）。
+- 真实 DSH + Node 模拟 iPhone：在线状态、会话列出/读取（真实 5 条消息）、新建会话、发送 prompt 收到真实模型回复 `PONG`、task.stop accepted；DSH→App 的 status/sessions/read/send/set_mode/get_mode/stop 全部成功，断开后 appOnline=false 且转发返回 offline。
+- 真实 iPhone（build 10，经 WebTunnel 连接）：`poki_bridge_status` 显示 iPhone 3.0 (10) 在线；`poki_app` sessions 返回 4 个真实手机会话，read 读取真实消息；发送测试消息后收到 `DSH_BRIDGE_OK`；`set_mode sandbox` 生效、`sleep 60` 任务 running=true 后 stop 生效（出现「已停止。」），恢复 auto；用户在手机端 DSH 页面看到 DSH 会话并发送 `PHONE_BRIDGE_OK` 收到 DSH 回复。
+- 发布：GitHub Release `app-3.0-beta.10`（id 486354972）；Gitee Release `app-3.0-beta.10`（id 1468633，part1 60,000,000 + part2 57,951,183 + SHA256SUMS）。Gitee 配额清理：删除 `app-3.0-beta.2`、`app-3.0-beta.3`、`app-3.0-beta.4` 旧附件（合计约 330 MB）。
+
 ## 验证记录（2026-12-17，3.0 build 9 — 权限最大化 / AI 自主决定 / 菜单扩展 / 技能插件 / 上下文 / 文件区）
 
 ### 3.0 build 9

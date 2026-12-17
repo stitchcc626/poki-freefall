@@ -36,9 +36,15 @@
 - 会话同步（DSH→手机）：`poki_app action=sessions` 经模拟端返回 2 个模拟会话（含 `mock-session-1` `Mock Poki session`）；`action=read sessionId=mock-session-1` 返回 2 条消息。
 - 交互（DSH→手机）：`poki_app action=send {sessionId:'mock-session-1',message:'Ping from DSH'}` 返回 accepted；模拟端日志记录收到 `app.message.send` 并生成 `ECHO_FROM_MOCK_APP: Ping from DSH`。
 - 控制（DSH→手机）：`set_mode sandbox`→`get_mode sandbox`；`set_mode auto`→`get_mode auto`；`stop` 返回 accepted；模拟端日志逐条记录 `app.mode.set/get`、`app.task.stop`。
-- 上述为“电脑端真实 DSH + 模拟 iPhone 端”的协议级联调；**真实 iPhone** 实测记录见下节（设备接入后补）。
-### 4.3 真实 iPhone 真机验证
-- 状态：待接入真实 iPhone 安装 `Poki-external-3.0-10.ipa` 并填入配对地址/端口/token 后完成；当前主机未检测到 USB/无线设备，Sideloadly 也不在本机。
+- 上述为“电脑端真实 DSH + 模拟 iPhone 端”的协议级联调；真实 iPhone 实测见下节。
+### 4.3 真实 iPhone 真机验证（build 10 / build 11）
+- 连接：真实 iPhone 更新到 3.0 build 10，经 WebTunnel 公网隧道连接本机 DSH（本地 48765）；`poki_bridge_status` 显示 `appOnline:true, clients:1, deviceName:"iPhone", appVersion:"3.0 (10)"`。App 端显示 DSH 在线（`hello_ack` 后状态为 online）。
+- 会话同步 DSH→手机：`poki_app action=sessions` 返回真实手机 4 个会话（当前 `cb3de635…`「芜湖今日天气」等，含 current/kind/live/updatedAt）；`action=read sessionId=cb3de635…` 返回真实消息（assistant/user/tool）。
+- 交互 DSH→手机：`poki_app action=send` 发送“只回复 DSH_BRIDGE_OK，不执行其他操作”，约 3 秒后 `action=read` 看到 assistant 回复 **DSH_BRIDGE_OK**。
+- 控制 DSH→手机：`set_mode sandbox` → `get_mode sandbox` 生效；发送 `sleep 60` 任务后 `status.app.running=true`，`action=stop` 返回 accepted，随后 `running=false`，会话出现「已停止。」；最后恢复 `mode=auto`。
+- 交互/同步 手机→DSH：用户在手机 DSH 互联中刷新并打开 DSH 会话、点「新建 DSH 会话」，发送 `PHONE_BRIDGE_OK` 并收到 DSH 回复（用户确认）。
+- 协议级手机→DSH 控制（dsh.session.new、dsh.message.send 收到真实模型 `PONG`、dsh.task.stop）由 4.2 的真实 DSH + 模拟端覆盖，App 端调用同一方法。
+- **build 11 改版**：新增底部导航第四项「DSH」（Chat / Console / Files / DSH）；页面重做为状态卡 + 分段切换 + 卡片会话列表 + 气泡详情；真实 iPhone 更新到 3.0 (11) 后用户确认页面显示正常且 DSH 在线；`poki_app status` 显示 `appVersion:"3.0 (11)", appOnline:true`。
 
 ## 5. 已知限制
 - 明文 ws:// + token（仅可信局域网）；不支持附件/流式推送（App 通过轮询 session.get 刷新详情）；DSH→App 多连接时只发给首个已 hello 连接；dshVersion 可能为 unknown。

@@ -361,3 +361,15 @@ Executed 17 tests, with 0 failures (0 unexpected) in 1.169 seconds
 - 更新下载进度：版本详情在原有进度条上明确显示 `Downloaded x / y MB · N%`（Rust 按整包上报，分片不重复计数）。
 - 验证：`xcodebuild` **BUILD SUCCEEDED**；Rust release tests 20/20；IPA `Poki-external-3.0-9.ipa` 117,754,244 B，SHA-256 `b8ac0a24566025cd32ca5d18146862ea02b7fb7a21c3d4388b8a6d64c1b63e51`；GitHub/Gitee Release `app-3.0-beta.9` 均已发布；GitHub 匿名完整下载 SHA-256 MATCH，Gitee 匿名 SHA256SUMS 一致且附件大小匹配（Gitee 全量匿名重下因限速约 60 KB/s 未在本轮完成）。
 - nanoMuse 精华评估：`docs/nanomuse-essence-evaluation.md`（本轮只有报告，未实施）。
+
+## 25. DSH ↔ Poki 双向互联（3.0 build 10）
+- 新增 iOS 桥接客户端 `Poki/Chat/Bridge/DSHBridge.swift` 与页面 `DSHBridgeView.swift`：URLSessionWebSocketTask、hello/心跳/自动重连、请求-响应关联、app.* 反向请求处理；手机端可列出/读取/发送/停止/新建 DSH 会话，DSH 端通过 `poki_app` 工具控制手机（status/sessions/read/send/stop/set_mode/get_mode）。协议 v1 见插件包 `docs/protocol.md`。
+- DSH 插件 `poki-dsh-bridge`（工作区 `20261217_v1/poki-dsh-bridge`）：零依赖 HTTP + RFC6455 WebSocket 服务、token 鉴权、`/health`、`sessionController` 会话控制、`poki_app`/`poki_bridge_status` 工具、`ctx.effect` 清理。官方安装方式 plugin_manager 在本机因内置 pnpm 缺失失败，按 README 的手动 junction+patch 方式热加载成功，并补写手动安装/卸载步骤。
+- 验证：插件自测 26 步全绿；真实 DSH + 模拟 iPhone 端完成双向协议联调（含真实 prompt 收到 `PONG`、离线快速失败）；真实 iPhone 3.0 (10) 经 WebTunnel 连接后：在线状态、4 个手机会话读取、DSH→手机消息往返（`DSH_BRIDGE_OK`）、`set_mode sandbox`、`sleep 60` 运行中 stop 生效、恢复 auto；用户确认手机→DSH 会话/新建/发送并收到回复。
+- 发布：GitHub Beta 10（release id 486354972）/Gitee Beta 10（id 1468633）；IPA 117,951,183 B，SHA-256 `28391c56…07e05`。
+
+## 26. 底部 DSH 标签页与页面改版（3.0 build 11）
+- `ChatShellTab` 新增第四项 `.dsh`（Chat / Console / Files / DSH）；`ChatView.shellContent` 在 DSH 标签内嵌 `DSHBridgeView(embedded: true)`，右上角菜单「DSH 互联」直接切到该标签；会话切换保留 DSH 标签不被踢回。
+- 页面改版：状态卡（在线/连接/设备/统计/连接按钮/可展开地址-端口-Token）、分段切换（DSH 会话/手机端会话）、卡片式会话列表（运行中优先、刷新/新建）、气泡式会话详情（用户/DSH/工具气泡、2 秒轮询、输入框、停止按钮）、本机会话卡片与切换；新增 14 个本地化键。
+- 验证：xcodebuild **BUILD SUCCEEDED**；IPA `Poki-external-3.0-11.ipa` 118,183,079 B，SHA-256 `c98d99cc…f479453`；Info 3.0 (11)；ReleaseNotes 17 条；用户真机更新到 3.0 (11) 确认底部 DSH 标签页显示正常且在线；`poki_app status` 返回 `appVersion: "3.0 (11)", appOnline: true`。
+- 发布：GitHub Beta 11（id 486414275）/Gitee Beta 11（id 1468870）；Gitee 本轮清理 `app-3.0-beta.5` 旧附件。
