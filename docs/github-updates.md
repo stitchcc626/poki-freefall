@@ -54,7 +54,7 @@
 - 调整：Models 页收敛为「常用（仅 Chat + Decisions 两个选择器）」+「高级（默认折叠 DisclosureGroup）」。高级区保留原全部能力：Voice/Senses 选择器、Chat/Decisions 技术生效值、Decisions API / Senses API、Local 推荐、全部提供商与 Add Provider、原有 accessibilityIdentifier 与跳转/sheet。
 - 文档：docs/models-settings-simplification.md（结构调整、前后对照、能力映射、自查、验证）。
 - 兼容：未改存储键、默认路由/回退、格式自动选择或任何高级区选项。
-- 验证：swiftc -parse 通过；build 17 BUILD SUCCEEDED；IPA 118,491,885 B SHA-256 329d5c6d…c8420f；包内旧术语 Third-Party API / Perception Model 计数为 0，新标记入包。
+- 验证：swiftc -parse 通过；build 17 BUILD SUCCEEDED；IPA 118,491,885 B SHA-256 329d5c6d…c8420f；包内旧术语 Third-Party API / Perception Model 计数为 0，新标记入包。GitHub Release 487351609 / Gitee Release 1471639；commit 58ee4e0。
 
 ## 验证记录（2026-12-18，3.0 build 16 — Settings › Models 设置审查与优化）
 

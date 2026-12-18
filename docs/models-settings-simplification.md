@@ -64,4 +64,4 @@ build 16 虽然补上了术语、生效值、自动格式与端点展示，但 M
 - 改动：`native/ios-app/Poki/Chat/ModelSettingsView.swift`（ModelSettingsSections 重构、删除独立 EffectiveNowSection/AuxiliaryModelsSection）、`Shared/Localizable.xcstrings`（新增 5 键并更新 1 键，总计 3434）、`docs/releases/app-3.0-beta.17.md`、`ReleaseNotes.json`（23 条）、`project-base.yml`（build 17）。
 - 语法解析：`swiftc -parse ModelSettingsView.swift` 通过。
 - build 17 `BUILD SUCCEEDED`；IPA `Poki-external-3.0-17.ipa` 118,491,885 B，SHA-256 `329d5c6d79be56a36169470689c74c81890650090e38a8168252f4a931c8420f`，版本 3.0 (17)，ReleaseNotes 23 条；包内标记：`Common`、`Advanced Settings`、`Advanced`、`Voice, Senses, endpoints, formats and providers`、`Off — Chat decides` 均在，旧 `Third-Party API` / `Perception Model` 计数为 0。
-- 发布：GitHub / Gitee 结果待补（完成后更新）。
+- 发布：GitHub Release 487351609（IPA + SHA256SUMS）；Gitee Release 1471639（part1/part2/SHA256SUMS，清理 `app-3.0-beta.11` 三附件腾配额）；代码 commit `58ee4e0`。
