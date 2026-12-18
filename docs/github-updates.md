@@ -1,5 +1,14 @@
 # GitHub 仓库与更新发布（PokiFreeFall）
 
+## 最新发布（2026-12-18：3.1 build 1）
+- 最新版本：**PokiFreeFall 3.1 (build 1)**，tag `app-3.1-beta.1`（prerelease）。
+- 仓库 `main`：`MARKETING_VERSION = 3.1`、`CURRENT_PROJECT_VERSION = 1`，提交 `7ac110b`。
+- GitHub Release `488129343`：`Poki-external-3.1-1.ipa`（118,897,085 B，SHA-256 `5a3a9132c1168c49c6c9bb34f7bc26db6030a48731a7c150bc3a6fe73473c7b5`）+ `SHA256SUMS`。
+- Gitee Release `1475855`：`Poki-external-3.1-1.ipa.part1`（60,000,000 B）、`.part2`（58,897,085 B）、`SHA256SUMS`；两片拼接与 GitHub IPA 逐字节一致。
+- 主要变更：DSH 互联页面 UI 改版（build 22）、手机 DSH 界面显示 DSH 卡片（插件 `cards` 事件 → `kind:card` 消息 + App「DSH 卡片」样式）、决策门覆盖修复（build 21）。
+- 真机：3.1 (1) 已安装；DSH 页面显示测试卡片为「DSH 卡片」；`poki_bridge_status` 显示 `appVersion 3.1 (1)`、`appOnline true`、`clients 1`。
+- 验证：GitHub 匿名下载 IPA SHA-256 一致；Gitee 匿名下载 part1+part2 拼接 SHA-256 一致（`GITEE_DOWNLOAD_SHA_OK`）。
+
 ## 仓库与分支
 - 仓库：https://github.com/stitchcc626/poki-freefall （public，默认分支 `main`）
 - 远程：`origin` = `https://github.com/stitchcc626/poki-freefall.git`；本地开发分支 `freefall-main` 跟踪 `origin/main`，提交通过 `git push origin HEAD:main` 推到默认分支。
@@ -327,3 +336,13 @@
 - 直接下载验证（真实 `release::fetch`，`desktop/core/examples/verify_fetch.rs`）：从 `https://github.com/stitchcc626/poki-freefall/releases/download/app-2.0-beta.3/Poki-external-2.0-3.ipa` 下载并通过 `SHA256SUMS` 校验，缓存 IPA 113,816,917 字节，SHA-256 `6228613d1d0d8c4e141b292c6fb94355fb6dd9502fa52f3b897a514c9ce2cb16`，输出 `DIRECT_FETCH_OK`。
 - `release::latest()` 真实 GitHub API 识别验证（匿名，共享出口 IP 限流重置后重跑，`desktop/core/examples/verify_update.rs`）：`RELEASE tag=app-2.0-beta.3 version=2.0 build=3 prerelease=true source=Github ipa_name=Poki-external-2.0-3.ipa notice=None`；`NEWER_THAN_2_0_2=true`；`DOWNLOADED ipa=…/cache/app-2.0-beta.3/Poki-external-2.0-3.ipa bytes=113816917 sha256=6228613d1d0d8c4e141b292c6fb94355fb6dd9502fa52f3b897a514c9ce2cb16 signing=None`；`UPDATE_CHECK_AND_FETCH_OK`。
 - 匿名公开访问复核：Release 页面 `HTTP 200`；`SHA256SUMS` 资产 `HTTP 206`（Range 请求）；未携带任何 GitHub 凭据。
+
+## 验证记录（2026-12-18，3.1 build 1 — DSH 卡片显示 + UI 改版）
+
+- 真机：build 22 覆盖安装后 appVersion `3.0 (22)`，DSH 页 UI 改版生效（状态胶囊/两行标题/切换/绝对时间/工具分组/新消息胶囊/状态行/停止钮）；随后 3.1 (1) 安装成功，`poki_bridge_status` 显示 `appVersion: 3.1 (1)`、`appOnline: true`、`clients: 1`、`dshSessions: 485`。
+- 卡片修复：`poki-dsh-bridge` 的 `convertRecords` 处理 `plugin:dsh-deep-ptc-mode/cards` 的 `show`/`phase` 事件（任务卡、提问卡、结果卡、任务变更卡、深度睡眠确认），同 id 原地合并状态与回答；`node test/ws-test.mjs` → **ALL TESTS PASSED (30 steps)**；插件热重载后真实会话 `dsh.session.get` 返回 4 条 `kind:"card"` 消息。
+- 真机卡片验收：通过 `ui_card` 发送测试卡片 `dsh-card-31-test`，DSH 页面显示 `DSH 卡片 23:53` 与蓝边卡片正文（目标版本 3.1 (1)、卡片类型 ui_card 等）；见 `docs/dsh-ui/verification/card-display-3.1.md`。
+- 构建：WSL xcodebuild `BUILD SUCCEEDED`；产物 `output/Poki-external-3.1-1.ipa`（118,897,085 B，SHA-256 `5a3a9132c1168c49c6c9bb34f7bc26db6030a48731a7c150bc3a6fe73473c7b5`）；Info `3.1 (1)`；ReleaseNotes 29 条最新 `app-3.1-beta.1`。
+- 推送：GitHub `main` commit `7ac110b`、tag `app-3.1-beta.1`；Gitee `main`/tag 同步到同一提交。
+- Release：GitHub `488129343`（IPA + SHA256SUMS）；Gitee `1475855`（part1/part2/SHA256SUMS）。
+- 匿名下载校验：GitHub 下载 IPA SHA-256 = 本地（`GITHUB_DOWNLOAD_SHA_OK`）；Gitee 下载两片拼接 118,897,085 B SHA-256 = 本地（`GITEE_DOWNLOAD_SHA_OK`）。
