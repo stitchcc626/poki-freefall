@@ -54,7 +54,7 @@
 
 ## 6. build 20 真机复测（同一京东上门取件任务）
 
-设备 iPhone15,2 / iOS 27.2，build 20 已安装（3.3? 实为 3.0 (20)）；Decisions=decision-1（gemini-decision-1），Chat=deepseek-v4.1-flash。
+设备 iPhone15,2 / iOS 27.2，build 20 已安装（3.0 (20)）；Decisions=decision-1（gemini-decision-1），Chat=deepseek-v4.1-flash。
 
 ### 6.1 等时对比（任务启动后约 195 s）
 | 指标 | build 19（197.3 s，中止） | build 20（193.7 s，仍在运行） | 变化 |
