@@ -13,6 +13,12 @@ final class ScriptedDecider: Decider, @unchecked Sendable {
     init(_ script: @escaping Script) { self.script = LockedBox(script) }
 
     func decide(state: JSON, questions: [DecisionQuestion], timeout: Double) async throws -> [String: DecisionAnswer] {
+        // The gate before a screen action asks its own yes/no ("proceed") beside the fix's questions.
+        // It is not what these tests count, so it is answered as a sure yes here and kept out of
+        // `asked`: a test that says "asked once" means once for the fix.
+        if questions.count == 1, questions[0].id == "proceed", case .yesNo = questions[0].kind {
+            return ["proceed": DecisionAnswer(choice: nil, confidence: 0.95)]
+        }
         asked.update { $0.append((state, questions)) }
         return try script.value(state, questions)
     }
@@ -266,7 +272,10 @@ final class DeciderTests: XCTestCase {
     func testAPickThatBarelyLeadsIsNotADecision() async {
         let store = RoutineStore(url: nil)
         let decider = ScriptedDecider { _, questions in
-            let id = ScriptedDecider.option("Not Now", in: questions)!, other = ScriptedDecider.option("Allow", in: questions)!
+            // A question without both options is a failure of the test, said as one, not a crash.
+            guard let id = ScriptedDecider.option("Not Now", in: questions), let other = ScriptedDecider.option("Allow", in: questions) else {
+                throw DeciderError("asked without Not Now and Allow among its options: \(questions.map(\.id))")
+            }
             return ["move": DecisionAnswer(choice: "blocked", confidence: 0.9, probabilities: ["blocked": 0.9, "stop": 0.1]),
                     "element": DecisionAnswer(choice: id, confidence: 0.62, probabilities: [id: 0.52, other: 0.46])]
         }

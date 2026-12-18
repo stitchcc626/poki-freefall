@@ -283,6 +283,18 @@ struct DSHBridgeView: View {
         }
     }
 
+    /// Identity of the visible window: the session it belongs to plus its ordered message ids.
+    /// A count is not identity (a full window keeps 160 while messages arrive), and ids alone
+    /// are not enough because seq numbers restart in every session.
+    private struct DSHMessageWindow: Equatable {
+        let sessionID: String?
+        let ids: [String]
+    }
+
+    private var messageWindow: DSHMessageWindow {
+        DSHMessageWindow(sessionID: bridge.selectedSessionDetail?.id, ids: visibleMessages.map(\.id))
+    }
+
     private var conversationMessages: [DSHBridge.DSHMessage] {
         visibleMessages.filter { $0.role.lowercased() != "tool" }
     }
@@ -312,6 +324,31 @@ struct DSHBridgeView: View {
         }
         flush()
         return items
+    }
+
+    /// How many visible messages are new compared with the previous window. Ids are stable
+    /// (seq-based), so a window that slid by one reports exactly one new message. No overlap
+    /// means the window was replaced wholesale: that is a switch, not a burst of news.
+    private func addedMessageCount(from oldIDs: [String], to newIDs: [String]) -> Int {
+        guard !oldIDs.isEmpty else { return 0 }
+        let old = Set(oldIDs)
+        guard newIDs.contains(where: { old.contains($0) }) else { return 0 }
+        let added = newIDs.reduce(0) { $0 + (old.contains($1) ? 0 : 1) }
+        // Fallback for an id scheme change: a same-size window whose last id changed but whose
+        // ids all overlap still means something arrived at the bottom.
+        if added == 0, newIDs.count >= oldIDs.count, newIDs.last != oldIDs.last { return 1 }
+        return added
+    }
+
+    /// Drop expansion state for tool groups that left the window so the set cannot grow forever.
+    private func pruneExpandedToolGroups() {
+        let live = Set(displayItems.compactMap { item -> String? in
+            guard case .toolGroup(let id, _) = item else { return nil }
+            return id
+        })
+        if !expandedToolGroups.isSubset(of: live) {
+            expandedToolGroups.formIntersection(live)
+        }
     }
 
     /// A compact one-line tool label for the expanded summary (never the whole code body).
@@ -481,11 +518,19 @@ struct DSHBridgeView: View {
                 newBelowCount = 0
                 scrollToBottom(proxy, animated: false)
             }
-            .onChange(of: visibleMessages.count) { _, _ in
-                if isNearBottom || shouldShowPending {
-                    scrollToBottom(proxy, animated: true)
-                } else {
-                    newBelowCount += 1
+            .onChange(of: messageWindow) { old, new in
+                pruneExpandedToolGroups()
+                guard old.sessionID == new.sessionID else {
+                    newBelowCount = 0
+                    return
+                }
+                let added = addedMessageCount(from: old.ids, to: new.ids)
+                if added > 0 {
+                    if isNearBottom || shouldShowPending {
+                        scrollToBottom(proxy, animated: true)
+                    } else {
+                        newBelowCount += added
+                    }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -785,13 +830,14 @@ struct DSHBridgeView: View {
 
     private var canSend: Bool {
         let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return bridge.dshOnline && !sending && !bridge.isSending && !selectedIsRunning
+        // Keep sending available while DSH runs: dsh.message.send uses mode "queue", so the
+        // message reaches the running task instead of being dropped. The stop button stays.
+        return bridge.dshOnline && !sending && !bridge.isSending
             && !readingAttachments && (hasText || !pendingFiles.isEmpty)
     }
 
     private var sendDisabledHint: String {
         if !bridge.dshOnline { return AppLocalization.text(LocalizedStringResource("DSH is offline · can’t send")) }
-        if selectedIsRunning { return AppLocalization.text(LocalizedStringResource("DSH is running · you can stop the task")) }
         if sending || bridge.isSending { return AppLocalization.text(LocalizedStringResource("Sending…")) }
         if readingAttachments { return AppLocalization.text(LocalizedStringResource("Reading attachments…")) }
         if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, pendingFiles.isEmpty {
@@ -937,6 +983,8 @@ struct DSHBridgeView: View {
                     .lineLimit(1...5)
                     .focused($inputFocused)
                     .disabled(sending)
+                    .submitLabel(.send)
+                    .onSubmit { sendDraft() }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
@@ -957,22 +1005,21 @@ struct DSHBridgeView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Stop task"))))
                     .accessibilityIdentifier("dsh.detail.stop")
-                } else {
-                    Button {
-                        sendDraft()
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(canSend ? Tint.onSolid : Color(.secondaryLabel))
-                            .frame(width: 40, height: 40)
-                            .background(canSend ? Tint.solid : Color(.systemGray5), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Send"))))
-                    .accessibilityHint(Text(verbatim: sendDisabledHint))
-                    .accessibilityIdentifier("dsh.detail.send")
                 }
+                Button {
+                    sendDraft()
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(canSend ? Tint.onSolid : Color(.secondaryLabel))
+                        .frame(width: 40, height: 40)
+                        .background(canSend ? Tint.solid : Color(.systemGray5), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Send"))))
+                .accessibilityHint(Text(verbatim: sendDisabledHint))
+                .accessibilityIdentifier("dsh.detail.send")
             }
         }
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
@@ -1100,7 +1147,7 @@ struct DSHBridgeView: View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = pendingFiles
         guard (!text.isEmpty || !files.isEmpty), bridge.dshOnline, !sending, !bridge.isSending,
-              !selectedIsRunning, !readingAttachments else { return }
+              !readingAttachments else { return }
         sending = true
         sendError = nil
         attachmentError = nil

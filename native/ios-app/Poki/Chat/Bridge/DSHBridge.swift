@@ -475,7 +475,7 @@ final class DSHBridge {
             guard let self else { return }
             let detail = await self.fetchSession(next, maxMessages: 120)
             guard !Task.isCancelled, self.selectedSessionId == next, let detail else { return }
-            self.selectedSessionDetail = detail
+            if self.selectedSessionDetail != detail { self.selectedSessionDetail = detail }
         }
     }
 
@@ -486,7 +486,12 @@ final class DSHBridge {
         guard let id = selectedSessionId else { return nil }
         let detail = await fetchSession(id, maxMessages: maxMessages)
         guard let detail else { return nil }
-        if selectedSessionId == id { selectedSessionDetail = detail }
+        // The session loop refetches every 1.7 s. Observation has no equality check, so
+        // assigning an unchanged detail would still invalidate every view that reads it and
+        // rebuild the whole transcript; publish only real changes.
+        if selectedSessionId == id, selectedSessionDetail != detail {
+            selectedSessionDetail = detail
+        }
         return detail
     }
 
@@ -559,14 +564,14 @@ final class DSHBridge {
         do {
             let payload = try await request("dsh.session.get", ["sessionId": id, "maxMessages": maxMessages])
             guard let session = payload["session"] as? [String: Any] else { return nil }
-            let messages = (session["messages"] as? [[String: Any]] ?? []).enumerated().compactMap { index, item -> DSHMessage? in
+            let messages = (session["messages"] as? [[String: Any]] ?? []).compactMap { item -> DSHMessage? in
                 guard let text = item["text"] as? String else { return nil }
                 let role = ((item["role"] as? String) ?? "assistant").lowercased()
                 guard ["user", "assistant", "tool"].contains(role) else { return nil }
                 let kind = (item["kind"] as? String)?.lowercased() ?? ""
                 if kind.contains("system") { return nil }
                 return DSHMessage(
-                    id: "\(index)-\(item["seq"] ?? index)",
+                    id: Self.messageID(item),
                     role: role,
                     text: text,
                     time: Self.date(fromMillis: item["time"]),
@@ -682,5 +687,20 @@ final class DSHBridge {
     private static func date(fromMillis value: Any?) -> Date? {
         if let number = value as? NSNumber { return Date(timeIntervalSince1970: number.doubleValue / 1000) }
         return nil
+    }
+
+    /// Stable identity for one DSH message. `dsh.session.get` returns the newest window of a
+    /// session, so an array index is not an identity: whenever the window slides, every index
+    /// changes and SwiftUI rebuilds every row. The bridge numbers each message event with
+    /// `seq`, which stays the same for the life of the message; prefer it, then an explicit id,
+    /// then content fields (never the index).
+    private static func messageID(_ item: [String: Any]) -> String {
+        if let seq = item["seq"] as? NSNumber { return "seq-" + seq.stringValue }
+        if let seq = item["seq"] as? String, !seq.isEmpty { return "seq-" + seq }
+        if let raw = item["id"] as? String, !raw.isEmpty { return "id-" + raw }
+        let role = (item["role"] as? String) ?? "assistant"
+        let time = (item["time"] as? NSNumber)?.stringValue ?? "0"
+        let text = (item["text"] as? String) ?? ""
+        return "text-" + role + "-" + time + "-" + String(text.prefix(120))
     }
 }
