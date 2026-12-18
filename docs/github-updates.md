@@ -48,6 +48,13 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，3.0 build 16 — Settings › Models 设置审查与优化）
+
+- 审计与改动清单：docs/models-settings-audit.md（10 组歧义→现状→调整→理由、自查表、兼容说明）。
+- 改动：术语统一（Auxiliary Models/API、Decisions、Senses）；Models 页新增 Effective Now；Decisions API 页拆清 Chat provider/model/Base URL/API style，新增 Effective Values（模型/格式/端点/请求默认值）与 Automatic（推荐）格式；OpenCode 决策模型隐藏矛盾 Chat Completions 选项；In Use 选中值带提供方；Off→Off — Chat decides、Not configured；AddProvider 文案与能力行纠错；Senses 页统一 Senses API。
+- 共享解析：FreefallKit DecisionEndpoint.effectiveFormat(saved:model:sharedBaseURL:) 供请求、页面、日志共用；日志补 prompt/typed 与 automatic/saved。
+- 验证：swiftc -parse 全通过；宿主机断言 ENDPOINT_LOGIC_OK / EFFECTIVE_FORMAT_OK；build 16 BUILD SUCCEEDED；IPA 118,487,522 B SHA-256 77cd3bfb…e261；GitHub 487329335 / Gitee 1471478。旧配置与新默认行为兼容。
+
 ## 验证记录（2026-12-18，3.0 build 15 — OpenCode Go 决策模型 System One 路由修复）
 
 - 官方资料（抓取于 2026-12-18）：OpenCode Go 文档 https://opencode.ai/docs/console/go/ 与 Console 模型文档 https://opencode.ai/docs/console/models/ 明确 Go Base 为 `https://opencode.ai/inference/go`，决策模型走 `https://opencode.ai/inference/go/systemone/v1/systemone`（OpenAI Decisions 为 `.../go/openai/v1/decisions`）；决策模型 ID `jev-1.14`、`gemini-decision-1`、`gpt-6-luna-decision`；问题类型 `noul`/`choice`/`score`。

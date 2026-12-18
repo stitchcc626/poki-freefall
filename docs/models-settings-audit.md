@@ -48,5 +48,6 @@
 
 ## 5. 验证
 - `swiftc -parse` 全部改动文件通过。
-- `DecisionEndpoint` 逻辑自测覆盖 `/inference/go`、`/go/v1`、`/go/openai/v1`、`/inference` 与 `effectiveFormat`；build 16 编译/打包结果见下（完成后补充）。
+- `DecisionEndpoint` 路径与 `effectiveFormat` 宿主机逻辑测试通过（`ENDPOINT_LOGIC_OK` / `EFFECTIVE_FORMAT_OK`）；FreefallKit `DecisionEndpointTests` 新增用例。
+- build 16 `BUILD SUCCEEDED`，IPA `Poki-external-3.0-16.ipa` 118,487,522 B，SHA-256 `77cd3bfb0f969997f7988b3b85e17c27eebba31b9cc9296b0aef4f0a924de261`，Info 3.0 (16)，ReleaseNotes 22 条；GitHub Release 487329335、Gitee Release 1471478（清理 app-3.0-beta.10 旧附件腾配额）。
 - 自查答案见 §3；日志样例：`custom provider OpenCode Go / jev-1.14 uses systemOne (automatic) at https://opencode.ai/inference/go/systemone/v1/systemone`。
