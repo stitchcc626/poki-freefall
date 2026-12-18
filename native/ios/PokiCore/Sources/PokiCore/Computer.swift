@@ -1536,6 +1536,9 @@ final class Computer: @unchecked Sendable {
         let prepared = now()
         until += min(prepared - started, config.runnerWait)
         started = prepared
+        if !harmless, let blocked = await decisionGate(actions: actions, until: until) {
+            return await readAndReply(until: until, full: true, error: blocked)
+        }
         let before = lastForeground
         var extra: [String] = []
 
@@ -2193,6 +2196,38 @@ final class Computer: @unchecked Sendable {
             guard let p = try? point(spec) else { continue }
             let meant = target(spec), now = element(at: p, in: fresh)
             if meant?.key != now?.key { return (name(meant), name(now)) }
+        }
+        return nil
+    }
+
+    static let gateQuestion = "An agent driving an iPhone proposes the actions in proposed_actions for the task in task, on the screen in screen for the front app. Is carrying out those actions still the right next step? Answer yes only when the visible controls support the actions and they clearly advance the task. Answer no when the screen changed or the actions target the wrong place."
+
+    /// Ask the owner's decision model before sending one ordinary UI action batch. nil means proceed:
+    /// the model clearly agreed, was unsure, failed/timed out, or no decision model is configured —
+    /// in every case the Chat plan stands as before. A returned message means the model clearly
+    /// said no: nothing is sent and the Chat model gets the fresh screen to choose again.
+    func decisionGate(actions: [JSON], until: Double) async -> String? {
+        guard !actions.isEmpty else { return nil }
+        guard !actions.contains(where: { $0["run"] != nil || $0["path"] != nil || $0["handoff"] != nil || $0["wait"] != nil || $0["wait_until"] != nil }),
+              let decider = config.decider() else { return nil }
+        let policy = config.deciderPolicy
+        let steps = actions.compactMap { label($0) }.map { StepLabels.withoutTypedText($0) }
+        guard !steps.isEmpty else { return nil }
+        let lines = lastAll.filter { !$0.fromPicture && !$0.isSecure && !$0.text.isEmpty && !["Key", "Keyboard", "StatusBar", "ScrollBar"].contains($0.type) }
+            .prefix(policy.maxCandidates + 20).map { JSON.string("\($0.type) \"\($0.text.prefix(70))\"") }
+        let intent = currentIntent?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let task = (intent?.isEmpty == false ? intent : nil) ?? "Carry out the user's request in the front app"
+        let state: JSON = ["task": .string(task), "app": .string(lastForeground?.describe ?? "unknown"),
+                           "screen": .array(Array(lines)), "proposed_actions": .array(steps.map(JSON.string))]
+        let timeout = max(0.3, min(decider.patience ?? policy.timeout, until - now() - 0.3))
+        guard let answers = try? await decider.decide(state: state,
+                                                       questions: [DecisionQuestion(id: "proceed", instructions: Self.gateQuestion, kind: .yesNo)],
+                                                       timeout: timeout),
+              let p = answers["proceed"]?.confidence else { return nil }
+        if p >= policy.minConfidence { return nil }
+        if 1 - p >= policy.minConfidence {
+            let sure = String(format: "%.2f", 1 - p)
+            return "not_sent: \(decider.name) judged these actions do not fit the current screen (sureness \(sure)). Nothing was sent. The current screen is below; choose the next step from it."
         }
         return nil
     }

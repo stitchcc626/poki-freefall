@@ -134,10 +134,45 @@ enum QuickFixes {
     static var decider: Decider? {
         switch choice {
         case .none: return nil
-        case .apple: return OnDeviceDecisions.apple
-        case .downloaded: return OnDeviceDecisions.downloaded
-        case .account: return accountPick.flatMap { AccountDecisions.decider($0.provider, model: $0.model) }
-        case .thirdParty: return ThirdPartyModels.decider(for: .decision)
+        case .apple: return OnDeviceDecisions.apple.map { LoggingDecider(base: $0) }
+        case .downloaded: return OnDeviceDecisions.downloaded.map { LoggingDecider(base: $0) }
+        case .account: return accountPick.flatMap { AccountDecisions.decider($0.provider, model: $0.model) }.map { LoggingDecider(base: $0) }
+        case .thirdParty: return ThirdPartyModels.decider(for: .decision).map { LoggingDecider(base: $0) }
+        }
+    }
+}
+
+/// Wraps the configured decider so every real decision and its failure reason appear in the app
+/// log. The model name, answers and probabilities are logged; the prompt, screen and keys are not.
+private struct LoggingDecider: Decider {
+    let base: Decider
+    var name: String { base.name }
+    var patience: Double? { base.patience }
+
+    func decide(state: JSON, questions: [DecisionQuestion], timeout: Double) async throws -> [String: DecisionAnswer] {
+        do {
+            let answers = try await base.decide(state: state, questions: questions, timeout: timeout)
+            let summary = questions.map { q -> String in
+                let answer = answers[q.id]
+                let value: String
+                if let choice = answer?.choice {
+                    value = "\(choice) (\(String(format: "%.2f", answer?.confidence ?? 0)))"
+                } else if let p = answer?.confidence {
+                    value = "yes-probability \(String(format: "%.2f", p))"
+                } else {
+                    value = "no answer"
+                }
+                return "\(q.id)=\(value)"
+            }.joined(separator: ", ")
+            let line = "\(base.name) decided: \(summary)"
+            await MainActor.run { AppLog.shared.add("decisions", line) }
+            return answers
+        } catch {
+            let safe = DeciderError.safe(error, timeout: timeout)
+            let detail = safe.detail.map { " — \($0)" } ?? ""
+            let line = "\(base.name) gave no decision: \(safe.description)\(detail)"
+            await MainActor.run { AppLog.shared.add("decisions", line) }
+            throw error
         }
     }
 }
