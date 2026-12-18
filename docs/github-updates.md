@@ -48,6 +48,15 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，3.0 build 20 — 自动化性能优化）
+
+- 真机基线（build 19，197.3 s，25 次调用）：Chat 26 轮=157.7 s（80%）；决策门 21 次、8 次误拦（5 次 swipe/scroll/drag）导致额外约 48 s；末次点击被 Live Activity 抢占中止。
+- 优化：只门控 tap/long_press/type；仅 ≥0.85 置信否定才拦截；决策失败冷却 90 s；提问措辞校准；自动化任务自动隐藏 Live Activity；Swipe/Scroll/Drag/Launch/Button/Wait 直接放行。
+- 真机 build 20 复测（同任务，decision-1）：等时 193.7 s 对比：23 轮/151.1 s 模型（vs 26 轮/157.7 s）、16 次决策（vs 21）、拦截 0（vs 8）、Live Activity 干扰 0（vs 有）。
+- 长跑 409.6 s：任务仍未完成（51 轮/309 s 模型、39 决策、7 拦截、0 Live Activity），只读截图显示京东「可用券 0 / 不可用券 4」——当前账号无法满足 0 元条件，已手动中断。
+- 结论：决策门与 Live Activity 优化生效；Chat 模型 ~6 s/轮仍是主要成本；由于外部无券，未获得最终完成时间，等时对比已量化改善。
+- 安装：build 20 真机已安装（3.0 (20)，pymobiledevice3 streaming install 已签名 IPA）；GitHub 487415919 / Gitee 1472155；IPA 118,554,670 B SHA-256 9a4b7a76…13d7d；commit 5e48495。
+
 ## 验证记录（2026-12-18，真机联调 + 3.0 build 19 决策门）
 
 - 已安装真机 build 19（3.0 (19)）；配置 quickFixes.choice=account、custom opencodego / jev-1.14。

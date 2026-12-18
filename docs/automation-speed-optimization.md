@@ -51,3 +51,32 @@
 ## 6. 验证
 - 语法解析：修改的 Computer.swift/ChatModel.swift 通过 swiftc -parse。
 - build 20 `BUILD SUCCEEDED`；IPA `Poki-external-3.0-20.ipa` 118,554,670 B，SHA-256 `9a4b7a76cb3e45acefbd499d1f13e531175cb91fd1d797bc82c950081a413d7d`，Info 3.0 (20)，ReleaseNotes 26 条；包内新 gateQuestion/标记存在。真机复测待补。
+
+## 6. build 20 真机复测（同一京东上门取件任务）
+
+设备 iPhone15,2 / iOS 27.2，build 20 已安装（3.3? 实为 3.0 (20)）；Decisions=decision-1（gemini-decision-1），Chat=deepseek-v4.1-flash。
+
+### 6.1 等时对比（任务启动后约 195 s）
+| 指标 | build 19（197.3 s，中止） | build 20（193.7 s，仍在运行） | 变化 |
+| --- | --- | --- | --- |
+| Chat 模型轮次 | 26 | 23 | -12% |
+| Chat 模型总耗时 | 157.7 s | 151.1 s | -4.2%（平均 6.07→6.57 s/轮） |
+| 决策门调用 | 21 | 16 | -24% |
+| 决策门拦截 | 8（5 次 swipe/scroll/drag） | **0** | -100%（等时窗口） |
+| 动作开始数 | 24 | 22 | 相近 |
+| Live Activity 干扰 | 有（末次点击被抢占，任务在 197.3 s 中止） | **0** | 已消除 |
+
+### 6.2 build 20 长跑观察（409.6 s 时）
+- 任务继续到 409.6 s 仍未完成（51 轮模型 = 309.0 s，占约 75%；48 次动作；39 次决策调用、7 次拦截；Live Activity 事件 0）。
+- 只读截图确认卡在京东「优惠」弹窗：**可用券（0）/ 不可用券（4）**——用户要求 0 元，当前账号没有可用快递券，任务条件本身无法满足，模型持续尝试不同入口寻找 0 元方案；为了避免空耗和误操作，已通过切回 Poki 前台中断该次运行（状态：已中断）。
+- 说明：Chat 模型延迟（~6 s/轮）仍是最大成本；后续优化应优先换更快的 Chat 模型或强制更激进的批量动作，而不是继续优化决策门。
+
+### 6.3 结论
+- 决策门优化生效：只门控 tap/long_press/type、仅高置信否定才拦截、失败冷却，显著减少误拦与无谓决策调用。
+- 自动化期间自动隐藏 Live Activity 生效：409.6 s 长跑中 0 次 Live Activity 干扰，不再在关键点击处被打断。
+- 完整的“任务耗时下降”受外部条件影响：京东当前无可用的 0 元券，任务未完成，不能把 409.6 s 与 build 19 的 197.3 s 直接比较；等时对比与长跑行为如上。
+- 若后续有可用快递券，同一任务可在 build 20 上复测最终完成时间，预期相比 build 19 的 197.3 s 少约 20–30 s 的决策门误拦/干扰开销，但仍主要受 Chat 模型 ~6 s/轮限制。
+
+### 6.4 安装与发布
+- build 20 已真机安装成功（因 App Store scope 冲突，使用 `pymobiledevice3 apps install --developer --streaming` 安装全能签签名后的 IPA）。
+- GitHub Release 487415919（IPA + SHA256SUMS）；Gitee Release 1472155（part1/part2/SHA256SUMS）；IPA 118,554,670 B，SHA-256 9a4b7a76cb3e45acefbd499d1f13e531175cb91fd1d797bc82c950081a413d7d；代码 commit 5e48495。
