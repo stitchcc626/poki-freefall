@@ -40,4 +40,5 @@
 ## 5. 验证
 - 宿主机 `JEV_ENDPOINT_CHECK_OK`：12 组 OpenCode Base 变体（含 `/zen/go/v1`）均映射到 canonical 端点；`effectiveFormat` 对 jev 返回 System One · Automatic。
 - `swiftc -parse` 全部改动文件通过；FreefallKit `DecisionEndpointTests` 新增 zen Base 用例。
+- 发布：GitHub Release 487367830（IPA + SHA256SUMS）；Gitee Release 1471753（part1/part2/SHA256SUMS，清理 `app-3.0-beta.12` 旧附件腾配额）；代码 commit `923e611`。
 - build 18 `BUILD SUCCEEDED`；IPA `Poki-external-3.0-18.ipa` 118,521,930 B，SHA-256 `11872df9061e8b2c25e5867807e71217b75e355fbfab00e9399df2f942379c23`，版本 3.0 (18)，ReleaseNotes 24 条；包内「用于 Decisions」「已启用：需要快速判断时先调用」「Decisions Settings」「高级设置」「x-opencode-client」「thirdPartyActivationMigrated」标记均存在。

@@ -54,7 +54,7 @@
 - 探测证据：GET /zen/go/v1/models 200，jev-1.14 api.systemone.base_url=https://opencode.ai/inference/go/systemone/v1；POST /zen/go/v1/systemone 401（有效别名）；POST /zen/go/systemone/v1/systemone 405；随机路径 404；/inference/go/systemone/v1/systemone 401。
 - 主因：QuickFixes.choice 默认 none，仅 Models › Decisions 选中才启用；Decisions API 保存不设 choice；save 强写 chatCompletions、test 用 effectiveDecisionFormat 可能误走 Chat。
 - 修复：DecisionEndpoint 将 /zen 与 /inference Base 归一化到 canonical /inference/go/systemone/v1/systemone（paygo /inference/systemone/v1/systemone）并测试 12 组变体；Decisions 页加「用于 Decisions」开关、保存自动启用、启动一次性迁移 quickFixes.thirdPartyActivationMigrated；Test 按 effectiveFormat 检查；headers 加 x-opencode-client；Decisions 页默认只留开关+模型+状态句，技术细节进折叠高级设置；链接改 Decisions/Senses Settings。
-- 验证：swiftc -parse 通过；JEV_ENDPOINT_CHECK_OK；build 18 BUILD SUCCEEDED；IPA 118,521,930 B SHA-256 11872df9…379c23；包内新标记全部存在；真实 iPhone 端需用户更新 3.0 (18) 后确认自动启用日志与 jev 调用。
+- 验证：swiftc -parse 通过；JEV_ENDPOINT_CHECK_OK；build 18 BUILD SUCCEEDED；IPA 118,521,930 B SHA-256 11872df9…379c23；包内新标记全部存在；GitHub Release 487367830 / Gitee Release 1471753；code commit 923e611；真实 iPhone 端需用户更新 3.0 (18) 后确认自动启用日志与 jev 调用。
 
 ## 验证记录（2026-12-18，3.0 build 17 — Settings › Models 二次简化）
 
