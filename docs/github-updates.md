@@ -48,6 +48,15 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，真机联调 + 3.0 build 19 决策门）
+
+- 已安装真机 build 19（3.0 (19)）；配置 quickFixes.choice=account、custom opencodego / jev-1.14。
+- build 18 普通 do 不经过 decider（仅 Routines/Repair/stillMeant）；build 19 在 Computer.actNow 增加决策门与 QuickFixes LoggingDecider。
+- 真机日志 12:33: jev-1.14 实际请求 https://opencode.ai/inference/go/systemone/v1/systemone，返回 403 This model is not available in your country；决策门回退 Chat，任务成功（15.2 s）。
+- 真机切换 decision-1（gemini-decision-1）后 12:36–12:37：决策门真实工作（两次拦下 0.40/0.29，不放行动作；按 Home p=0.93 通过；打开计算器 p=0.64 通过），任务成功（38 s，6 次工具调用）。
+- 结论：代码/端点/启用链路已通；jev 被 OpenCode 区域限制 403 拒答。当前手机 Decisions 已切到可用的 gemini-decision-1。若要 jev，需在 OpenCode 侧解决区域/工作区隐私限制。
+- 产物：IPA 118,556,870 B SHA-256 375d3340…5785e9；GitHub Release 487389174 / Gitee Release 1472002；commit c95912c；文档 docs/jev-not-called-fix.md。
+
 ## 验证记录（2026-12-18，3.0 build 18 — jev 决策模型启用链路与 zen/go 端点修复）
 
 - 用户截图：Chat Base URL https://opencode.ai/zen/go/v1，Decisions API 配置 jev-1.14，页面推导 …/zen/go/v1/systemone。

@@ -42,3 +42,55 @@
 - `swiftc -parse` 全部改动文件通过；FreefallKit `DecisionEndpointTests` 新增 zen Base 用例。
 - 发布：GitHub Release 487367830（IPA + SHA256SUMS）；Gitee Release 1471753（part1/part2/SHA256SUMS，清理 `app-3.0-beta.12` 旧附件腾配额）；代码 commit `923e611`。
 - build 18 `BUILD SUCCEEDED`；IPA `Poki-external-3.0-18.ipa` 118,521,930 B，SHA-256 `11872df9061e8b2c25e5867807e71217b75e355fbfab00e9399df2f942379c23`，版本 3.0 (18)，ReleaseNotes 24 条；包内「用于 Decisions」「已启用：需要快速判断时先调用」「Decisions Settings」「高级设置」「x-opencode-client」「thirdPartyActivationMigrated」标记均存在。
+
+
+## 6. 真机联调结果（2026-12-18 中午，build 19）
+
+设备：iPhone15,2，iOS 27.2 (24B119)，UDID 00008120-0011798A02C0201E；通过 AppleMobileDeviceService (127.0.0.1:27015) + pymobiledevice3 + CoreDevice HID 操作/截图/日志。
+
+### 6.1 真机配置（拉取 App 偏好）
+- 已安装 PokiFreeFall 3.0 (19)。
+- `quickFixes.choice = account`；`account.provider = custom`；`account.model = custom:993EFB95-…:jev-1.14`（即从 OpenCode Go 自定义供应商下选了 jev-1.14）。
+- `thirdparty.model.config.decision` = jev-1.14 + systemOne；`quickFixes.thirdPartyActivationMigrated = true`。
+- 结论：旧迁移未改动 account 选择是正确行为；jev 走的是 AccountDecisions(.custom) 路径，不是 Auxiliary API 路径。
+
+### 6.2 普通自动化未调用决策模型（已修）
+- build 18 启动（11:59）到 12:03 任务期间没有任何 `[decisions]` 行；12:03 任务是普通 `do`（report_plan + do），未经过 Routines/Repair 的 decider 调用点。
+- build 19 新增普通 `do` 决策门后，真机日志出现决策调用（见 6.3），确认修复。
+
+### 6.3 真机日志原文（关键行，已去掉个人内容）
+```
+12:33:20.365 [chat] task started ... deepseek-v4.1-flash
+12:33:23.712 [agent] started: Open Calculator
+12:33:26.477 [decisions] custom provider opencodego / jev-1.14 uses systemOne (automatic) at https://opencode.ai/inference/go/systemone/v1/systemone
+12:33:27.274 [decisions] jev-1.14 gave no decision: the provider answered 403 — This model is not available in your country
+12:33:29.812 [agent] done: Open Calculator
+12:33:35.548 [chat] task ended ... 15.2 s, 2 tool calls, finish_task success
+```
+- 说明：jev 已被代码实际调用到 canonical SystemOne 端点，API 返回 403 区域限制；决策门按设计回退到 Chat 原计划并打开计算器。用户感知“jev 从未被调用”的最终根因是 OpenCode 对当前地区的 jev 模型限制，请求失败后静默回退。
+
+### 6.4 换用同供应商的可用决策模型验证（gemini-decision-1）
+在真机 Models › Decisions 选择 `opencodego › decision-1`（即 gemini-decision-1）后，再执行相同“打开计算器”任务：
+```
+12:36:46.128 [decisions] custom provider opencodego / gemini-decision-1 uses systemOne (automatic) at https://opencode.ai/inference/go/systemone/v1/systemone
+12:36:46.635 [decisions] gemini-decision-1 decided: proceed=yes-probability 0.40
+12:36:47.061 [agent] failed: Open Calculator ... not_sent: gemini-decision-1 judged these actions do not fit the current screen (sureness 0.60)
+12:36:50.864 [agent] started: Open Calculator
+12:36:51.283 [decisions] gemini-decision-1 decided: proceed=yes-probability 0.29
+12:36:51.807 [agent] failed ... not_sent ... (sureness 0.71)
+12:36:55.446 [agent] started: Press Home button
+12:36:55.970 [decisions] gemini-decision-1 decided: proceed=yes-probability 0.93
+12:36:58.206 [agent] done: Press Home button
+12:37:01.954 [decisions] custom provider opencodego / gemini-decision-1 uses systemOne (automatic) at ...
+12:37:02.445 [decisions] gemini-decision-1 decided: proceed=yes-probability 0.64
+12:37:04.221 [agent] done: Open Calculator
+12:37:08.108 ... tool=finish_task ok=true
+12:37:11.750 [chat] task ended ... 38.0 s, 6 tool calls, finish_task success
+```
+- 判断：System One 端点/鉴权/请求头正常；gemini-decision-1 在当前账号/地区可用，决策门能真实阻止或放行动作；任务最终完成。
+- 副作用：对纯 launch（跳转 App）动作，gemini 在 Poki 页面两次判断“不适合当前屏幕”，回归 Home 后才通过；后续可把纯 launch 移出决策门、并在 finish_task 加完成判断以减少多余轮次。
+
+### 6.5 当前状态与建议
+- 为让真机可用，已把手机 Decisions 切到 `decision-1 · opencodego`（gemini-decision-1），并在真机验证成功；jev-1.14 仍列在选项里，但当前地区调用会 403。
+- 若必须使用 jev-1.14：需要 OpenCode Go 账号/工作区或网络区域允许该模型（查看 OpenCode Console 的 Privacy/Regions 设置或使用可用地区出口）；否则建议使用已实测可用的 gemini-decision-1 或未实测的 gpt-6-luna-decision。
+- build 19 发布：GitHub Release 487389174（IPA + SHA256SUMS）；Gitee Release 1472002（part1/part2/SHA256SUMS）；IPA 118,556,870 B，SHA-256 375d33403aae02c579c4a94ae4be8da720cc2f4557fbace0acaf4014cb5785e9；代码 commit c95912c。
