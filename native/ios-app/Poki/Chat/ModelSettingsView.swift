@@ -6,6 +6,7 @@
 //   whole row tappable, and the footer under the list.
 // Changed: the ESP-171 board "M Model" (the grouped rows, the provider tiles, "Add Key"), keys entered
 // into the keychain instead of a server's model list, and the agents on a computer below.
+import FreefallKit
 import SwiftUI
 
 /// Models: what each use runs on (Chat, Voice, Decisions, Senses), each picked from the models ticked
@@ -58,31 +59,14 @@ struct ModelSettingsSections: View {
             .settingsHeader()
         } footer: {
             Group {
-                Text("Each list offers the models ticked under the providers below. Senses reads the screen and checks privacy on this iPhone. Its insights use the model picked on the Senses page. Dictation in the message field needs no model.")
+                Text("Chat runs the conversation and plans steps. Voice handles spoken replies. Decisions is the optional small model iOS automation asks when it needs a quick judgment (for example a control moved or renamed, or whether a step finished); Off means the Chat model makes those decisions. Senses reads the screen on this iPhone; its insights use the model picked for Senses. Dictation in the message field needs no model.")
             }
             .settingsFooter()
         }
 
-        Section {
-            NavigationLink {
-                ThirdPartyModelSettingsView(use: .decision)
-            } label: {
-                Text("Decision Model Third-Party API")
-            }
-            .accessibilityIdentifier("models.thirdparty.decision")
-            NavigationLink {
-                ThirdPartyModelSettingsView(use: .senses)
-            } label: {
-                Text("Perception Model Third-Party API")
-            }
-            .accessibilityIdentifier("models.thirdparty.senses")
-        } header: {
-            Text("Third-Party API").settingsHeader()
-        } footer: {
-            Text("The decision and perception models reuse the currently selected chat model’s base URL, API key and API style. Enter only a model ID (and its decision API format for jev models); change the chat model’s connection to update both at once.")
-                .settingsFooter()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
+        EffectiveNowSection()
+
+        AuxiliaryModelsSection()
 
         if LocalModels.recommends {
             Section { LocalRecommendation() }
@@ -118,6 +102,129 @@ struct ModelSettingsSections: View {
             }
             .settingsFooter()
         }
+    }
+}
+
+/// The Models page's Effective Now card: the Chat model, its endpoint, and the Decisions model with
+/// the format and endpoint actually used on the next request (same helpers as the request path).
+private struct EffectiveNowSection: View {
+    @State private var version = ModelKeys.saved
+
+    var body: some View {
+        let _ = version
+        let chat = ModelRoutingSummary.chat()
+        let decision = ModelRoutingSummary.decisions()
+        Section {
+            if let chat {
+                infoRow("Chat model", value: chat.modelName, note: chat.providerName)
+                if let base = chat.baseURL, !base.isEmpty {
+                    infoRow("Chat endpoint", value: base, note: chat.apiStyle)
+                }
+            } else {
+                infoRow("Chat model", value: AppLocalization.text("Not set"))
+            }
+            decisionRows(decision)
+        } header: {
+            Text("Effective Now").settingsHeader()
+        } footer: {
+            Text("These are the values used on the next request. Decisions changes apply to the next decision. The same model, format and endpoint are recorded in the app log (models / decisions); API keys are never shown.")
+                .settingsFooter()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
+    }
+
+    @ViewBuilder private func decisionRows(_ decision: ModelRoutingDecision) -> some View {
+        if decision.isOff {
+            infoRow("Decisions model", value: AppLocalization.text("Off — Chat decides"))
+        } else if !decision.isConfigured {
+            infoRow("Decisions model", value: AppLocalization.text("Not configured — Chat decides"), note: decision.endpointNote)
+        } else if decision.isLocal {
+            infoRow("Decisions model", value: decision.modelName ?? "", note: decision.providerName)
+            infoRow("Decisions format", value: AppLocalization.text("On this iPhone"))
+            infoRow("Decisions endpoint", value: decision.endpointNote ?? AppLocalization.text("On this iPhone"))
+        } else {
+            infoRow("Decisions model", value: decision.modelName ?? "—", note: decision.providerName)
+            if let format = decision.format {
+                infoRow("Decisions format", value: DecisionFormatText.summary(format: format, automatic: decision.formatIsAutomatic))
+            }
+            infoRow("Decisions endpoint", value: decision.endpoint ?? "—", note: decision.endpointNote)
+        }
+    }
+
+    private func infoRow(_ title: String, value: String, note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: AppLocalization.text(LocalizedStringResource(stringLiteral: title)))
+                    .font(.allo(.subheadline))
+                    .foregroundStyle(Color(.label))
+                Spacer(minLength: 8)
+                Text(verbatim: value)
+                    .font(.allo(.subheadline, .medium))
+                    .foregroundStyle(Color(.label))
+                    .multilineTextAlignment(.trailing)
+                    .textSelection(.enabled)
+            }
+            if let note, !note.isEmpty {
+                Text(verbatim: note)
+                    .font(.allo(.caption))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+}
+
+/// Decisions and Senses API links. They share the selected Chat model's connection, so each link
+/// shows the configured model and (for Decisions) the effective format instead of a bare name.
+private struct AuxiliaryModelsSection: View {
+    @State private var version = ModelKeys.saved
+
+    var body: some View {
+        let _ = version
+        Section {
+            NavigationLink {
+                ThirdPartyModelSettingsView(use: .decision)
+            } label: {
+                linkLabel("Decisions API", subtitle: decisionSubtitle)
+            }
+            .accessibilityIdentifier("models.thirdparty.decision")
+            NavigationLink {
+                ThirdPartyModelSettingsView(use: .senses)
+            } label: {
+                linkLabel("Senses API", subtitle: sensesSubtitle)
+            }
+            .accessibilityIdentifier("models.thirdparty.senses")
+        } header: {
+            Text("Auxiliary Models").settingsHeader()
+        } footer: {
+            Text("Decisions and Senses API reuse the currently selected Chat model’s Base URL, API key and API style. Enter the model ID; the decision format is automatic when the model and endpoint imply one (OpenCode Go jev-1.14 and *-decision models use System One). Changing the Chat model updates both connections.")
+                .settingsFooter()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
+    }
+
+    private func linkLabel(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: AppLocalization.text(LocalizedStringResource(stringLiteral: title)))
+                .font(.allo(.body))
+                .foregroundStyle(Color(.label))
+            Text(verbatim: subtitle)
+                .font(.allo(.caption))
+                .foregroundStyle(Color(.secondaryLabel))
+                .lineLimit(2)
+        }
+    }
+
+    private var decisionSubtitle: String {
+        guard let config = ThirdPartyModels.config(for: .decision), config.isValid,
+              let connection = SharedChatConfig.current() else { return AppLocalization.text("Not configured") }
+        let effective = DecisionEndpoint.effectiveFormat(saved: config.decisionFormat, model: config.trimmedModel, sharedBaseURL: connection.baseURL)
+        return "\(config.trimmedModel) · \(DecisionFormatText.summary(format: effective.format, automatic: effective.isAutomatic))"
+    }
+
+    private var sensesSubtitle: String {
+        guard let config = ThirdPartyModels.config(for: .senses), config.isValid else { return AppLocalization.text("Not configured") }
+        return config.trimmedModel + " · " + AppLocalization.text("Auxiliary API")
     }
 }
 
@@ -456,7 +563,7 @@ struct AddAccount: View {
                     }
                 } footer: {
                     Group {
-                        Text("Chat works with every provider. Decisions work with the built-in providers. Voice works with ChatGPT, OpenAI, Gemini, or a custom endpoint with the Realtime API. Add as many custom endpoints as you like. Local is always there.")
+                        Text("Chat works with every provider. Decisions work with built-in providers, custom endpoints and Local models on this iPhone. Voice works with ChatGPT, OpenAI, Gemini, or a custom endpoint with the Realtime API. Add as many custom endpoints as you like.")
                     }
                     .settingsFooter()
                 }
@@ -473,7 +580,6 @@ struct AddAccount: View {
 
     /// Match the picker and executor: custom endpoints cannot run decisions.
     static func capabilities(_ provider: ModelProvider) -> String {
-        if provider == .custom { return AppLocalization.text(LocalizedStringResource("Chat and voice")) }
         if ModelAccounts.canTalkLive(provider) { return AppLocalization.text(LocalizedStringResource("Chat, voice and decisions")) }
         if ModelAccounts.canChat(provider) { return AppLocalization.text(LocalizedStringResource("Chat and decisions")) }
         return AppLocalization.text(LocalizedStringResource("Coming in an update"))

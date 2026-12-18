@@ -38,6 +38,20 @@ final class DecisionEndpointTests: XCTestCase {
         XCTAssertNil(DecisionEndpoint.suggestedFormat(model: "jev-1.14", sharedBaseURL: "https://api.example.com/v1"))
     }
 
+    func testEffectiveFormatMatchesAutomaticRouting() {
+        let base = "https://opencode.ai/inference/go"
+        let jev = DecisionEndpoint.effectiveFormat(saved: nil, model: "jev-1.14", sharedBaseURL: base)
+        XCTAssertEqual(jev, .init(format: .systemOne, isAutomatic: true))
+        let legacy = DecisionEndpoint.effectiveFormat(saved: .chatCompletions, model: "jev-1.14", sharedBaseURL: base)
+        XCTAssertEqual(legacy, .init(format: .systemOne, isAutomatic: true))
+        let saved = DecisionEndpoint.effectiveFormat(saved: .openAIDecisions, model: "jev-1.14", sharedBaseURL: base)
+        XCTAssertEqual(saved, .init(format: .openAIDecisions, isAutomatic: false))
+        let chat = DecisionEndpoint.effectiveFormat(saved: nil, model: "gpt-6.3-astra", sharedBaseURL: base)
+        XCTAssertEqual(chat, .init(format: .chatCompletions, isAutomatic: true))
+        let explicitChat = DecisionEndpoint.effectiveFormat(saved: .chatCompletions, model: "gpt-6.3-astra", sharedBaseURL: base)
+        XCTAssertEqual(explicitChat, .init(format: .chatCompletions, isAutomatic: false))
+    }
+
     func testChatCompletionsHasNoTypedEndpointAndInvalidBaseFails() {
         XCTAssertNil(DecisionEndpoint.url(for: .chatCompletions, sharedBaseURL: "https://opencode.ai/inference/go/openai/v1"))
         XCTAssertNil(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: ""))

@@ -315,12 +315,15 @@ enum ModelPicks {
             if !items.isEmpty { groups.append(ModelGroup(id: "local", name: ProviderRef.local.name, items: items)) }
         }
         if use == .decision || use == .senses {
-            let configured = ThirdPartyModels.isConfigured(for: use == .decision ? .decision : .senses)
-            let name = configured
-                ? (ThirdPartyModels.config(for: use == .decision ? .decision : .senses)?.model ?? AppLocalization.text(LocalizedStringResource("Third-Party API")))
-                : AppLocalization.text(LocalizedStringResource("Third-Party API"))
-            groups.append(ModelGroup(id: "thirdparty", name: AppLocalization.text(LocalizedStringResource("Third-Party API")),
-                                     items: [ModelGroup.Item(name: name, pick: .thirdParty)]))
+            let configUse: ThirdPartyModelUse = use == .decision ? .decision : .senses
+            let configured = ThirdPartyModels.isConfigured(for: configUse)
+            let model = configured ? (ThirdPartyModels.config(for: configUse)?.trimmedModel ?? "") : ""
+            // The group is the shared-connection auxiliary channel; the item is its model (or an
+            // explicit Not configured state) so the group header and the item no longer share a name.
+            let groupName = AppLocalization.text("Auxiliary API")
+            let itemName = model.isEmpty ? AppLocalization.text("Not configured") : model
+            groups.append(ModelGroup(id: "thirdparty", name: groupName,
+                                     items: [ModelGroup.Item(name: itemName, pick: .thirdParty)]))
         }
         guard use.accounts else { return groups }
         for ref in ProviderRef.all(storage: storage) {
@@ -442,8 +445,9 @@ enum ModelPicks {
         let ambiguous = groups.contains { other in
             other.id != match.group.id && other.items.contains { $0.name.lowercased() == needle }
         }
-        let disambiguated = ambiguous && !match.group.name.isEmpty
-        return (disambiguated ? "\(match.item.name) (\(match.group.name))" : match.item.name, disambiguated)
+        let showProvider = !match.group.name.isEmpty && match.group.name.caseInsensitiveCompare(match.item.name) != .orderedSame
+        let label = showProvider ? "\(match.item.name) · \(match.group.name)" : match.item.name
+        return (label, ambiguous || showProvider)
     }
 }
 
@@ -459,7 +463,11 @@ struct ModelUsePicker: View {
     var body: some View {
         let _ = version
         let groups = ModelPicks.groups(use)
-        let fallback = AppLocalization.text(use == .chat ? LocalizedStringResource("No Model") : LocalizedStringResource("Off"))
+        let fallback: String = switch use {
+        case .chat: AppLocalization.text("No Model")
+        case .decision: AppLocalization.text("Off — Chat decides")
+        default: AppLocalization.text("Off")
+        }
         let resolved = ModelPicks.closedLabel(use, in: groups)
         let closedTitle = resolved?.text ?? fallback
         let selection = Binding(get: { ModelPicks.current(use) }, set: { ModelPicks.pick($0, for: use) })

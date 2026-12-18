@@ -32,7 +32,11 @@ enum AccountDecisions {
     static func decider(_ provider: ModelProvider, model: String) -> Decider? {
         guard canDecide(provider), !model.isEmpty else { return nil }
         if provider == .openai, model == luna {
-            return DeciderSettings(provider: .openai, model: luna).decider(token: ModelKeys.key(.openai) ?? "")
+            let settings = DeciderSettings(provider: .openai, model: luna)
+            if let url = settings.url {
+                Task { @MainActor in AppLog.shared.add("decisions", "OpenAI / \(luna) uses openAIDecisions at \(url.absoluteString)") }
+            }
+            return settings.decider(token: ModelKeys.key(.openai) ?? "")
         }
         if provider == .custom {
             guard let parsed = CustomProviders.parse(model),
@@ -42,8 +46,9 @@ enum AccountDecisions {
             // speak System One on /inference/go/systemone/v1/systemone. The generic prompt path
             // below would post them to the chat completions endpoint, fail, and silently fall back
             // to the chat/planner model. Route them to the typed endpoint with the provider key.
-            if DecisionEndpoint.suggestedFormat(model: parsed.model, sharedBaseURL: endpoint.normalized) == .systemOne,
-               let url = DecisionEndpoint.url(for: .systemOne, sharedBaseURL: endpoint.normalized) {
+            let resolved = DecisionEndpoint.effectiveFormat(saved: nil, model: parsed.model, sharedBaseURL: endpoint.normalized)
+            if resolved.format != .chatCompletions,
+               let url = DecisionEndpoint.url(for: resolved.format, sharedBaseURL: endpoint.normalized) {
                 let keyProvider = custom.id
                 let tokenSource: SystemOneDecider.TokenSource = {
                     await MainActor.run { CustomProviders.key(keyProvider) }
@@ -52,14 +57,20 @@ enum AccountDecisions {
                                "x-opencode-client": "Poki",
                                "User-Agent": "PokiFreeFall/2.0"]
                 let logName = parsed.model, logProvider = custom.displayName, logURL = url.absoluteString
-                Task { @MainActor in AppLog.shared.add("decisions", "custom provider \(logProvider) / \(logName) uses System One at \(logURL)") }
-                return SystemOneDecider(url: url, model: parsed.model, token: "", format: .systemOne,
+                let wire: SystemOneDecider.Format = resolved.format == .systemOne ? .systemOne : .openai
+                let logFormat = resolved.format.rawValue
+                Task { @MainActor in AppLog.shared.add("decisions", "custom provider \(logProvider) / \(logName) uses \(logFormat) (automatic) at \(logURL)") }
+                return SystemOneDecider(url: url, model: parsed.model, token: "", format: wire,
                                         tokenSource: tokenSource, headers: headers, patience: 8)
             }
+            let logName = parsed.model, logProvider = custom.displayName, logBase = endpoint.normalized
+            Task { @MainActor in AppLog.shared.add("decisions", "custom provider \(logProvider) / \(logName) uses Chat Completions (prompt JSON) at \(logBase)") }
             return PromptDecider(name: parsed.model, maxState: 6000, patience: 8) { prompt, instructions in
                 await askCustom(custom, model: parsed.model, prompt: prompt, instructions: instructions)
             }
         }
+        let logProvider = provider.name, logModel = model
+        Task { @MainActor in AppLog.shared.add("decisions", "\(logProvider) / \(logModel) uses Chat Completions (prompt JSON)") }
         return PromptDecider(name: model, maxState: 6000, patience: 8) { prompt, instructions in
             await ask(provider, model: model, prompt: prompt, instructions: instructions)
         }

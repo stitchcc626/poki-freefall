@@ -9,10 +9,11 @@ enum ThirdPartyModelUse: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    /// The same names the Models page uses in its pickers: Decisions and Senses.
     var title: String {
         switch self {
-        case .decision: AppLocalization.text(LocalizedStringResource("Decision Model"))
-        case .senses: AppLocalization.text(LocalizedStringResource("Perception Model"))
+        case .decision: AppLocalization.text(LocalizedStringResource("Decisions"))
+        case .senses: AppLocalization.text(LocalizedStringResource("Senses"))
         }
     }
 }
@@ -93,6 +94,25 @@ enum SharedChatConfig {
     }
 }
 
+/// Human-readable names for the decision wire formats, shared by the settings rows and logs.
+enum DecisionFormatText {
+    static func title(_ format: DecisionAPIFormat) -> String {
+        switch format {
+        case .chatCompletions: AppLocalization.text("Chat Completions (prompt JSON)")
+        case .systemOne: AppLocalization.text("System One (Jev)")
+        case .openAIDecisions: AppLocalization.text("OpenAI Decisions")
+        }
+    }
+
+    static func source(automatic: Bool) -> String {
+        automatic ? AppLocalization.text("Automatic") : AppLocalization.text("Saved choice")
+    }
+
+    static func summary(format: DecisionAPIFormat, automatic: Bool) -> String {
+        title(format) + " · " + source(automatic: automatic)
+    }
+}
+
 /// Storage and requests for the decision and perception models' third-party backends. The model
 /// ID and Reasoning are per use; the base URL, API key and API style come from the currently
 /// selected chat model. Requests use the same pi model abstraction and SimpleStreamOptions
@@ -140,18 +160,16 @@ enum ThirdPartyModels {
     static func decider(for use: ThirdPartyModelUse, storage: PokiStorage = .live) -> Decider? {
         guard use == .decision, let config = config(for: use, storage: storage), config.isValid,
               let connection = SharedChatConfig.current(in: storage) else { return nil }
-        // OpenCode Go's decision models only speak System One. Older saves and the default
-        // "Chat Completions" format must not send jev-1.14 / *-decision to the chat endpoint: if the
-        // owner did not explicitly pick a typed format, follow the model/endpoint recommendation.
-        let format: DecisionAPIFormat
-        if let explicit = config.decisionFormat, explicit != .chatCompletions {
-            format = explicit
-        } else if let suggested = DecisionEndpoint.suggestedFormat(model: config.trimmedModel, sharedBaseURL: connection.baseURL) {
-            format = suggested
-        } else {
-            format = config.effectiveDecisionFormat
-        }
+        // The request path, the settings page and the app log all use this one resolution:
+        // an explicit typed format wins; otherwise OpenCode decision models use System One and
+        // other models use the Chat Completions prompt-JSON path.
+        let resolved = DecisionEndpoint.effectiveFormat(saved: config.decisionFormat, model: config.trimmedModel, sharedBaseURL: connection.baseURL)
+        let format = resolved.format
         if format == .chatCompletions {
+            let logName = config.trimmedModel, logBase = connection.baseURL, logAPI = connection.apiDescription
+            Task { @MainActor in
+                AppLog.shared.add("decisions", "third-party decision model \(logName) uses Chat Completions (prompt JSON) at \(logBase) via \(logAPI)")
+            }
             return PromptDecider(name: config.trimmedModel, maxState: 6000, patience: 8) { prompt, instructions in
                 await ask(prompt, instructions: instructions, use: use, storage: storage)
             }
@@ -161,7 +179,8 @@ enum ThirdPartyModels {
             await SharedChatConfig.credential(for: connection, storage: storage)
         }
         let logName = config.trimmedModel, logFormat = format.rawValue, logURL = url.absoluteString
-        Task { @MainActor in AppLog.shared.add("decisions", "third-party decision model \(logName) uses \(logFormat) at \(logURL)") }
+        let logSource = resolved.isAutomatic ? "automatic" : "saved"
+        Task { @MainActor in AppLog.shared.add("decisions", "third-party decision model \(logName) uses \(logFormat) (\(logSource)) at \(logURL)") }
         let wireFormat: SystemOneDecider.Format = format == .systemOne ? .systemOne : .openai
         let host = URL(string: connection.baseURL)?.host?.lowercased()
         let headers: [String: String] = host == "opencode.ai"

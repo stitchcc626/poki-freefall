@@ -9923,7 +9923,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "聊天补全（提示词 JSON）"
+            "value": "Chat Completions（提示 JSON）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Completions（提示 JSON）"
           }
         }
       }
@@ -27342,13 +27348,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本机记录"
+            "value": "在这台 iPhone 上"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "本機紀錄"
+            "value": "在這台 iPhone 上"
           }
         }
       }
@@ -43210,7 +43216,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "System One（Jev）"
+            "value": "System One (Jev)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System One (Jev)"
           }
         }
       }
@@ -62617,6 +62629,742 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenAI Decisions 傳送到供應商的 OpenAI Decisions 端點（OpenCode Go：https://opencode.ai/inference/go/openai/v1/decisions）。適用於 gpt-6-luna-decision 這類 Decisions API 模型。"
+          }
+        }
+      }
+    },
+    "Effective Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前生效值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前生效值"
+          }
+        }
+      }
+    },
+    "Chat model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 模型"
+          }
+        }
+      }
+    },
+    "Chat endpoint": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 端点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 端點"
+          }
+        }
+      }
+    },
+    "Decisions model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 模型"
+          }
+        }
+      }
+    },
+    "Decisions format": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 格式"
+          }
+        }
+      }
+    },
+    "Decisions endpoint": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 端点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 端點"
+          }
+        }
+      }
+    },
+    "Off — Chat decides": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 — 由 Chat 判断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉 — 由 Chat 判斷"
+          }
+        }
+      }
+    },
+    "Not configured — Chat decides": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置 — 由 Chat 判断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未設定 — 由 Chat 判斷"
+          }
+        }
+      }
+    },
+    "Decisions API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions API"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions API"
+          }
+        }
+      }
+    },
+    "Senses API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senses API"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senses API"
+          }
+        }
+      }
+    },
+    "Auxiliary Models": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輔助模型"
+          }
+        }
+      }
+    },
+    "Auxiliary API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助 API"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輔助 API"
+          }
+        }
+      }
+    },
+    "Not configured": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未設定"
+          }
+        }
+      }
+    },
+    "Saved choice": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存選擇"
+          }
+        }
+      }
+    },
+    "Automatic (recommended)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（推荐）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動（推薦）"
+          }
+        }
+      }
+    },
+    "Automatic — System One (recommended)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动 — System One（推荐）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動 — System One（推薦）"
+          }
+        }
+      }
+    },
+    "Shared Chat Connection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享 Chat 连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用 Chat 連線"
+          }
+        }
+      }
+    },
+    "Chat provider": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 提供方"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 供應商"
+          }
+        }
+      }
+    },
+    "Chat Base URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Base URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Base URL"
+          }
+        }
+      }
+    },
+    "Chat API style": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat API 风格"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat API 風格"
+          }
+        }
+      }
+    },
+    "Effective Values": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效值"
+          }
+        }
+      }
+    },
+    "Effective format": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效格式"
+          }
+        }
+      }
+    },
+    "Effective endpoint": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效端点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效端點"
+          }
+        }
+      }
+    },
+    "Decision API format": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decision API 格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decision API 格式"
+          }
+        }
+      }
+    },
+    "Request defaults": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求默认值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請求預設值"
+          }
+        }
+      }
+    },
+    "Retries: %d": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试：%d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試：%d"
+          }
+        }
+      }
+    },
+    "Max tokens: %d": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大 Token 数：%d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大 Token 數：%d"
+          }
+        }
+      }
+    },
+    "Decisions Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 模型"
+          }
+        }
+      }
+    },
+    "Senses Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senses 模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senses 模型"
+          }
+        }
+      }
+    },
+    "Configure Senses API": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置 Senses API"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定 Senses API"
+          }
+        }
+      }
+    },
+    "Provider not configured": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提供方未配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "供應商未設定"
+          }
+        }
+      }
+    },
+    "Cannot derive from the Chat Base URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从 Chat Base URL 推导"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法從 Chat Base URL 推導"
+          }
+        }
+      }
+    },
+    "Derived automatically from the model and Chat Base URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据模型与 Chat Base URL 自动推导"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依模型與 Chat Base URL 自動推導"
+          }
+        }
+      }
+    },
+    "From the saved format and Chat Base URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自保存的格式与 Chat Base URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自儲存的格式與 Chat Base URL"
+          }
+        }
+      }
+    },
+    "Sent through the shared Chat connection using Chat Completions JSON": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过共享 Chat 连接以 Chat Completions JSON 发送"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過共用 Chat 連線以 Chat Completions JSON 傳送"
+          }
+        }
+      }
+    },
+    "The provider, model, Base URL, API key and API style come from the currently selected Chat model. Switch the Chat model and these follow automatically; the API key stays in this iPhone’s Keychain and is never shown here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提供方、模型、Base URL、API Key 与 API 风格来自当前选中的 Chat 模型。切换 Chat 模型后这些会随之更新；API Key 保存在这台 iPhone 的钥匙串中，不会在此显示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "供應商、模型、Base URL、API Key 與 API 風格來自目前選取的 Chat 模型。切換 Chat 模型後這些會隨之更新；API Key 儲存在這台 iPhone 的鑰匙圈中，不會在此顯示。"
+          }
+        }
+      }
+    },
+    "Automatic: for this model and Chat Base URL, Decisions uses System One (Jev). OpenCode Go jev-1.14 and *-decision models always follow this typed endpoint.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动：对于此模型与 Chat Base URL，Decisions 使用 System One (Jev)。OpenCode Go 的 jev-1.14 与 *-decision 模型固定走这个类型化端点。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動：對於此模型與 Chat Base URL，Decisions 使用 System One (Jev)。OpenCode Go 的 jev-1.14 與 *-decision 模型固定走這個型別化端點。"
+          }
+        }
+      }
+    },
+    "Automatic: for this model and Chat Base URL, Decisions uses the OpenAI Decisions API.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动：对于此模型与 Chat Base URL，Decisions 使用 OpenAI Decisions API。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動：對於此模型與 Chat Base URL，Decisions 使用 OpenAI Decisions API。"
+          }
+        }
+      }
+    },
+    "Automatic: this model has no typed decision format, so Decisions sends the prompt as Chat Completions JSON through the shared Chat connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动：此模型没有类型化决策格式，因此 Decisions 通过共享 Chat 连接以 Chat Completions JSON 发送提示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動：此模型沒有型別化決策格式，因此 Decisions 透過共用 Chat 連線以 Chat Completions JSON 傳送提示。"
+          }
+        }
+      }
+    },
+    "These are the values the next Decisions request uses after Save. The same model, format and endpoint are written to the app log (models / decisions); API keys are never shown.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是保存后下一次 Decisions 请求实际使用的值。相同的模型、格式与端点会写入 App 日志（models / decisions）；API Key 永不显示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些是儲存後下一次 Decisions 請求實際使用的值。相同的模型、格式與端點會寫入 App 日誌（models / decisions）；API Key 永不顯示。"
+          }
+        }
+      }
+    },
+    "Saved. Decisions and Senses reuse the Chat model’s connection for their requests.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存。Decisions 与 Senses 的请求复用 Chat 模型的连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存。Decisions 與 Senses 的請求重用 Chat 模型的連線。"
+          }
+        }
+      }
+    },
+    "Decisions and Senses API reuse the currently selected Chat model’s Base URL, API key and API style. Enter the model ID; the decision format is automatic when the model and endpoint imply one (OpenCode Go jev-1.14 and *-decision models use System One). Changing the Chat model updates both connections.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 与 Senses API 复用当前选中 Chat 模型的 Base URL、API Key 与 API 风格。填写模型 ID 即可；当模型与端点能确定格式时，决策格式自动选择（OpenCode Go 的 jev-1.14 与 *-decision 模型使用 System One）。切换 Chat 模型会同时更新两条连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 與 Senses API 重用目前選取 Chat 模型的 Base URL、API Key 與 API 風格。填入模型 ID 即可；當模型與端點能確定格式時，決策格式會自動選擇（OpenCode Go 的 jev-1.14 與 *-decision 模型使用 System One）。切換 Chat 模型會同時更新兩條連線。"
+          }
+        }
+      }
+    },
+    "These are the values used on the next request. Decisions changes apply to the next decision. The same model, format and endpoint are recorded in the app log (models / decisions); API keys are never shown.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是下一次请求使用的值。Decisions 的改动从下一次决策生效。相同的模型、格式与端点会记录到 App 日志（models / decisions）；API Key 永不显示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些是下一次請求使用的值。Decisions 的改動從下一次決策生效。相同的模型、格式與端點會記錄到 App 日誌（models / decisions）；API Key 永不顯示。"
+          }
+        }
+      }
+    },
+    "Chat runs the conversation and plans steps. Voice handles spoken replies. Decisions is the optional small model iOS automation asks when it needs a quick judgment (for example a control moved or renamed, or whether a step finished); Off means the Chat model makes those decisions. Senses reads the screen on this iPhone; its insights use the model picked for Senses. Dictation in the message field needs no model.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 负责对话与规划步骤；Voice 负责语音回复；Decisions 是可选的轻量模型，iOS 自动化在需要快速判断时（例如控件移动/改名，或步骤是否完成）会先询问它；设为关闭则由 Chat 模型做这些判断；Senses 在这台 iPhone 上读取屏幕，其洞察使用为 Senses 选择的模型。消息栏的听写不需要模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 負責對話與規劃步驟；Voice 負責語音回覆；Decisions 是可選的輕量模型，iOS 自動化在需要快速判斷時（例如控制項移動/改名，或步驟是否完成）會先詢問它；設為關閉則由 Chat 模型做這些判斷；Senses 在這台 iPhone 上讀取畫面，其洞察使用為 Senses 選取的模型。訊息欄的聽寫不需要模型。"
+          }
+        }
+      }
+    },
+    "Chat works with every provider. Decisions work with built-in providers, custom endpoints and Local models on this iPhone. Voice works with ChatGPT, OpenAI, Gemini, or a custom endpoint with the Realtime API. Add as many custom endpoints as you like.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 支持所有提供方；Decisions 支持内置提供方、自定义端点以及这台 iPhone 上的 Local 模型；Voice 支持 ChatGPT、OpenAI、Gemini 或带 Realtime API 的自定义端点。可添加任意多个自定义端点。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 支援所有供應商；Decisions 支援內建供應商、自訂端點以及這台 iPhone 上的 Local 模型；Voice 支援 ChatGPT、OpenAI、Gemini 或帶 Realtime API 的自訂端點。可新增任意多個自訂端點。"
+          }
+        }
+      }
+    },
+    "Poki learns which apps you use and when. Your Senses API model writes interests and pill ideas from your summaries and screen titles; only that text is sent. A model on this iPhone still checks every answer about you and asks you first when it's private.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 会学习你使用哪些 App 及使用时间。Senses API 模型根据摘要与屏幕标题生成兴趣与建议卡片；只发送这些文本。这台 iPhone 上的模型仍会检查每条关于你的回答，并在涉及隐私时先询问你。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poki 會學習你使用哪些 App 及使用時間。Senses API 模型根據摘要與畫面標題產生興趣與建議卡片；只傳送這些文字。這台 iPhone 上的模型仍會檢查每條關於你的回答，並在涉及隱私時先詢問你。"
           }
         }
       }

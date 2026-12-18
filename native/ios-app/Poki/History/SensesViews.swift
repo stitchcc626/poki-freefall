@@ -17,12 +17,12 @@ struct SensesUseSection: View {
                 Text(verbatim: SensesLocalModel.current?.name ?? AppLocalization.text(LocalizedStringResource("On This iPhone")))
                     .tag(SensesInsightModel.onDevice)
                 Text("Chat Model").tag(SensesInsightModel.chat)
-                Text("Third-Party API").tag(SensesInsightModel.thirdParty)
+                Text("Senses API").tag(SensesInsightModel.thirdParty)
             }
             NavigationLink {
                 ThirdPartyModelSettingsView(use: .senses)
             } label: {
-                Label("Configure Third-Party API", systemImage: "gearshape")
+                Label("Configure Senses API", systemImage: "gearshape")
             }
             .accessibilityIdentifier("senses.thirdParty.configure")
         } header: {
@@ -38,7 +38,7 @@ struct SensesUseSection: View {
                 case .chat:
                     Text("Poki learns which apps you use and when. Your chat model writes interests and pill ideas from your summaries and screen titles. A model on this iPhone still checks every answer about you and asks you first when it's private.")
                 case .thirdParty:
-                    Text("Poki learns which apps you use and when. Your third-party API writes interests and pill ideas from your summaries and screen titles; only that text is sent. A model on this iPhone still checks every answer about you and asks you first when it's private.")
+                    Text("Poki learns which apps you use and when. Your Senses API model writes interests and pill ideas from your summaries and screen titles; only that text is sent. A model on this iPhone still checks every answer about you and asks you first when it's private.")
                 }
             }
             .settingsFooter()

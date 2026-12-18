@@ -52,6 +52,28 @@ public enum DecisionEndpoint {
         return nil
     }
 
+    /// The format actually used for one request, shared by the request path, the settings page and
+    /// the app log. An explicit typed choice wins; otherwise OpenCode decision models are System One
+    /// and everything else uses the Chat Completions prompt-JSON path.
+    public struct EffectiveFormat: Equatable, Sendable {
+        public let format: DecisionAPIFormat
+        /// True when the format follows the model/endpoint instead of an explicit owner choice.
+        public let isAutomatic: Bool
+        public init(format: DecisionAPIFormat, isAutomatic: Bool) {
+            self.format = format
+            self.isAutomatic = isAutomatic
+        }
+    }
+
+    public static func effectiveFormat(saved: DecisionAPIFormat?, model: String, sharedBaseURL: String) -> EffectiveFormat {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suggested = trimmed.isEmpty ? nil : suggestedFormat(model: trimmed, sharedBaseURL: sharedBaseURL)
+        if let saved, saved != .chatCompletions { return EffectiveFormat(format: saved, isAutomatic: false) }
+        if let suggested { return EffectiveFormat(format: suggested, isAutomatic: true) }
+        if let saved { return EffectiveFormat(format: saved, isAutomatic: false) }
+        return EffectiveFormat(format: .chatCompletions, isAutomatic: true)
+    }
+
     private static func openCodeURL(format: DecisionAPIFormat, base: String, host: String, path: String) -> URL? {
         guard host == "opencode.ai" || host.hasSuffix(".opencode.ai") else { return nil }
         let lowerPath = path.lowercased()
