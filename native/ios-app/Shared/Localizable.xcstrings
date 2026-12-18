@@ -5367,7 +5367,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "高階"
+            "value": "進階"
           }
         }
       }
@@ -63365,6 +63365,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Poki 會學習你使用哪些 App 及使用時間。Senses API 模型根據摘要與畫面標題產生興趣與建議卡片；只傳送這些文字。這台 iPhone 上的模型仍會檢查每條關於你的回答，並在涉及隱私時先詢問你。"
+          }
+        }
+      }
+    },
+    "Common": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用"
+          }
+        }
+      }
+    },
+    "Advanced Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "進階設定"
+          }
+        }
+      }
+    },
+    "Voice, Senses, endpoints, formats and providers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice、Senses、端点、格式与提供商"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice、Senses、端點、格式與供應商"
+          }
+        }
+      }
+    },
+    "Chat runs the conversation and plans steps. Decisions is the optional small model iOS automation asks when it needs a quick judgment; Off means the Chat model decides. Voice, Senses, formats, endpoints and providers are under Advanced Settings below.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 负责对话与规划步骤。Decisions 是可选的小模型，iOS 自动化需要快速判断时会询问它；关闭则由 Chat 模型判断。Voice、Senses、格式、端点与提供商都在下方的高级设置中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat 負責對話與規劃步驟。Decisions 是可選的小模型，iOS 自動化需要快速判斷時會詢問它；關閉則由 Chat 模型判斷。Voice、Senses、格式、端點與供應商都在下方的進階設定中。"
+          }
+        }
+      }
+    },
+    "Everything else keeps working as before. Expand to reach Voice and Senses models, the current endpoints and formats, automatically derived decision routing, the Auxiliary API pages (Decisions and Senses reusing the Chat connection), Local models and provider/API key management.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他功能保持原样。展开可查看 Voice 与 Senses 模型、当前端点与格式、自动推导的决策路由、辅助 API 页面（Decisions 与 Senses 复用 Chat 连接）、Local 模型以及提供商/API Key 管理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他功能保持原樣。展開可查看 Voice 與 Senses 模型、目前端點與格式、自動推導的決策路由、輔助 API 頁面（Decisions 與 Senses 重用 Chat 連線）、Local 模型以及供應商/API Key 管理。"
           }
         }
       }

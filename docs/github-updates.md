@@ -48,6 +48,14 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，3.0 build 17 — Settings › Models 二次简化）
+
+- 反馈：模型配置页仍过复杂。build 16 首屏同时有常用选择器、Effective Now 技术值、Auxiliary Models 链接、Local 推荐与 Providers，信息过载。
+- 调整：Models 页收敛为「常用（仅 Chat + Decisions 两个选择器）」+「高级（默认折叠 DisclosureGroup）」。高级区保留原全部能力：Voice/Senses 选择器、Chat/Decisions 技术生效值、Decisions API / Senses API、Local 推荐、全部提供商与 Add Provider、原有 accessibilityIdentifier 与跳转/sheet。
+- 文档：docs/models-settings-simplification.md（结构调整、前后对照、能力映射、自查、验证）。
+- 兼容：未改存储键、默认路由/回退、格式自动选择或任何高级区选项。
+- 验证：swiftc -parse 通过；build 17 BUILD SUCCEEDED；IPA 118,491,885 B SHA-256 329d5c6d…c8420f；包内旧术语 Third-Party API / Perception Model 计数为 0，新标记入包。
+
 ## 验证记录（2026-12-18，3.0 build 16 — Settings › Models 设置审查与优化）
 
 - 审计与改动清单：docs/models-settings-audit.md（10 组歧义→现状→调整→理由、自查表、兼容说明）。

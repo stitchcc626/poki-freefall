@@ -41,99 +41,95 @@ struct ModelSettingsView: View {
     }
 }
 
-/// The Models page's sections, for a List or a Form: In Use, the local recommendation, and the
-/// providers with Add Provider. One copy, on Settings' Models page and the start flow's page.
+/// The Models page's sections. The default view stays small: Chat and Decisions only. Voice,
+/// Senses, technical routing values, the auxiliary API pages, Local recommendation and every
+/// provider live behind one collapsed Advanced Settings disclosure. The same structure is used by
+/// Settings' Models page and the start flow's Connect a Model page.
 struct ModelSettingsSections: View {
     @State private var adding = false
     @State private var version = ModelKeys.saved
-
-    var body: some View {
-        Section {
-            ForEach(ModelUse.allCases) { use in
-                ModelUsePicker(use: use, version: version)
-            }
-        } header: {
-            Group {
-                Text("In Use").textCase(nil)
-            }
-            .settingsHeader()
-        } footer: {
-            Group {
-                Text("Chat runs the conversation and plans steps. Voice handles spoken replies. Decisions is the optional small model iOS automation asks when it needs a quick judgment (for example a control moved or renamed, or whether a step finished); Off means the Chat model makes those decisions. Senses reads the screen on this iPhone; its insights use the model picked for Senses. Dictation in the message field needs no model.")
-            }
-            .settingsFooter()
-        }
-
-        EffectiveNowSection()
-
-        AuxiliaryModelsSection()
-
-        if LocalModels.recommends {
-            Section { LocalRecommendation() }
-        }
-
-        Section {
-            NavigationLink { LocalProviderDetail() } label: { LocalProviderRow() }
-                .accessibilityIdentifier("models.provider.local")
-            ForEach(ModelProvider.allCases.filter { $0 != .custom && ModelAccounts.isSetUp($0) }) { provider in
-                let usage = ProviderUseValue.summary(.account(provider))
-                NavigationLink { AccountDetail(provider: provider) } label: {
-                    AccountRow(provider: provider, name: provider.name, usage: usage)
-                }
-            }
-            ForEach(CustomProviders.all) { custom in
-                NavigationLink { CustomProviderDetail(id: custom.id) } label: {
-                    CustomAccountRow(provider: custom)
-                }
-            }
-            // The sheet and the redraw hang on this one row: on the sections they would repeat per row.
-            Button("Add Provider", systemImage: "plus") { adding = true }
-                .accessibilityIdentifier("models.provider.add")
-                .sheet(isPresented: $adding) { AddAccount().outsideStartFlow() }
-                .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
-        } header: {
-            Group {
-                Text("Providers").textCase(nil)
-            }
-            .settingsHeader()
-        } footer: {
-            Group {
-                Text("Keys and sign-ins stay in this iPhone’s Keychain. Poki sends each one only to its own provider.")
-            }
-            .settingsFooter()
-        }
-    }
-}
-
-/// The Models page's Effective Now card: the Chat model, its endpoint, and the Decisions model with
-/// the format and endpoint actually used on the next request (same helpers as the request path).
-private struct EffectiveNowSection: View {
-    @State private var version = ModelKeys.saved
+    @State private var advancedExpanded = false
 
     var body: some View {
         let _ = version
         let chat = ModelRoutingSummary.chat()
         let decision = ModelRoutingSummary.decisions()
         Section {
-            if let chat {
-                infoRow("Chat model", value: chat.modelName, note: chat.providerName)
-                if let base = chat.baseURL, !base.isEmpty {
-                    infoRow("Chat endpoint", value: base, note: chat.apiStyle)
-                }
-            } else {
-                infoRow("Chat model", value: AppLocalization.text("Not set"))
-            }
-            decisionRows(decision)
+            ModelUsePicker(use: .chat, version: version)
+            ModelUsePicker(use: .decision, version: version)
         } header: {
-            Text("Effective Now").settingsHeader()
+            Text("Common").settingsHeader()
         } footer: {
-            Text("These are the values used on the next request. Decisions changes apply to the next decision. The same model, format and endpoint are recorded in the app log (models / decisions); API keys are never shown.")
+            Text("Chat runs the conversation and plans steps. Decisions is the optional small model iOS automation asks when it needs a quick judgment; Off means the Chat model decides. Voice, Senses, formats, endpoints and providers are under Advanced Settings below.")
                 .settingsFooter()
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
+
+        Section {
+            DisclosureGroup(isExpanded: $advancedExpanded) {
+                ModelUsePicker(use: .voice, version: version)
+                ModelUsePicker(use: .senses, version: version)
+                Divider()
+                technicalRows(chat, decision)
+                Divider()
+                NavigationLink {
+                    ThirdPartyModelSettingsView(use: .decision)
+                } label: {
+                    auxiliaryLink("Decisions API", subtitle: decisionSubtitle)
+                }
+                .accessibilityIdentifier("models.thirdparty.decision")
+                NavigationLink {
+                    ThirdPartyModelSettingsView(use: .senses)
+                } label: {
+                    auxiliaryLink("Senses API", subtitle: sensesSubtitle)
+                }
+                .accessibilityIdentifier("models.thirdparty.senses")
+                if LocalModels.recommends {
+                    LocalRecommendation()
+                }
+                Divider()
+                NavigationLink { LocalProviderDetail() } label: { LocalProviderRow() }
+                    .accessibilityIdentifier("models.provider.local")
+                ForEach(ModelProvider.allCases.filter { $0 != .custom && ModelAccounts.isSetUp($0) }) { provider in
+                    let usage = ProviderUseValue.summary(.account(provider))
+                    NavigationLink { AccountDetail(provider: provider) } label: {
+                        AccountRow(provider: provider, name: provider.name, usage: usage)
+                    }
+                }
+                ForEach(CustomProviders.all) { custom in
+                    NavigationLink { CustomProviderDetail(id: custom.id) } label: {
+                        CustomAccountRow(provider: custom)
+                    }
+                }
+                Button("Add Provider", systemImage: "plus") { adding = true }
+                    .accessibilityIdentifier("models.provider.add")
+                    .sheet(isPresented: $adding) { AddAccount().outsideStartFlow() }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Advanced Settings")
+                    Text("Voice, Senses, endpoints, formats and providers")
+                        .font(.allo(.caption))
+                        .foregroundStyle(Color(.secondaryLabel))
+                }
+            }
+            .accessibilityIdentifier("models.advanced")
+        } header: {
+            Text("Advanced").settingsHeader()
+        } footer: {
+            Text("Everything else keeps working as before. Expand to reach Voice and Senses models, the current endpoints and formats, automatically derived decision routing, the Auxiliary API pages (Decisions and Senses reusing the Chat connection), Local models and provider/API key management.")
+                .settingsFooter()
+        }
     }
 
-    @ViewBuilder private func decisionRows(_ decision: ModelRoutingDecision) -> some View {
+    @ViewBuilder private func technicalRows(_ chat: ModelRoutingChat?, _ decision: ModelRoutingDecision) -> some View {
+        if let chat {
+            infoRow("Chat model", value: chat.modelName, note: chat.providerName)
+            if let base = chat.baseURL, !base.isEmpty {
+                infoRow("Chat endpoint", value: base, note: chat.apiStyle)
+            }
+        } else {
+            infoRow("Chat model", value: AppLocalization.text("Not set"))
+        }
         if decision.isOff {
             infoRow("Decisions model", value: AppLocalization.text("Off — Chat decides"))
         } else if !decision.isConfigured {
@@ -172,38 +168,8 @@ private struct EffectiveNowSection: View {
             }
         }
     }
-}
 
-/// Decisions and Senses API links. They share the selected Chat model's connection, so each link
-/// shows the configured model and (for Decisions) the effective format instead of a bare name.
-private struct AuxiliaryModelsSection: View {
-    @State private var version = ModelKeys.saved
-
-    var body: some View {
-        let _ = version
-        Section {
-            NavigationLink {
-                ThirdPartyModelSettingsView(use: .decision)
-            } label: {
-                linkLabel("Decisions API", subtitle: decisionSubtitle)
-            }
-            .accessibilityIdentifier("models.thirdparty.decision")
-            NavigationLink {
-                ThirdPartyModelSettingsView(use: .senses)
-            } label: {
-                linkLabel("Senses API", subtitle: sensesSubtitle)
-            }
-            .accessibilityIdentifier("models.thirdparty.senses")
-        } header: {
-            Text("Auxiliary Models").settingsHeader()
-        } footer: {
-            Text("Decisions and Senses API reuse the currently selected Chat model’s Base URL, API key and API style. Enter the model ID; the decision format is automatic when the model and endpoint imply one (OpenCode Go jev-1.14 and *-decision models use System One). Changing the Chat model updates both connections.")
-                .settingsFooter()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in version = ModelKeys.saved }
-    }
-
-    private func linkLabel(_ title: String, subtitle: String) -> some View {
+    private func auxiliaryLink(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: AppLocalization.text(LocalizedStringResource(stringLiteral: title)))
                 .font(.allo(.body))
