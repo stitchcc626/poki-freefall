@@ -2202,9 +2202,29 @@ final class Computer: @unchecked Sendable {
         return nil
     }
 
-    /// The decision model only gates screen interactions where a wrong target matters; scrolls,
-    /// swipes, launches and waits are navigational and pass without a decision call.
-    private static let gatedActionKeys = ["tap", "long_press", "type"]
+    /// The decision model gates screen actions where a wrong choice changes what the task does:
+    /// taps, long presses, text entry, opening an app and saved routines. Pure navigation
+    /// (scrolls, swipes, drags, waits and keys) still passes without a decision call. A batch is
+    /// gated when any of its actions is one of these, including steps inside a path or choose.
+    private static let gatedActionKeys = ["tap", "long_press", "type", "launch", "run"]
+
+    /// Whether an action (or any step of a path / branch inside it) is one the decision model should
+    /// see. A `path` is either {"steps": [...], "choose": [{...}]} or the steps array itself.
+    private static func gateApplies(to action: JSON) -> Bool {
+        guard action.object != nil else { return false }
+        if Self.gatedActionKeys.contains(where: { action[$0] != nil }) { return true }
+        if let path = action["path"] {
+            let steps = path["steps"]?.array ?? path.array ?? []
+            if steps.contains(where: { Self.gateApplies(to: $0) }) { return true }
+        }
+        if let branches = action["choose"]?.array {
+            for branch in branches {
+                let steps = branch["steps"]?.array ?? branch.array ?? []
+                if steps.contains(where: { Self.gateApplies(to: $0) }) { return true }
+            }
+        }
+        return false
+    }
     /// Only a strongly confident no blocks the Chat plan; a weaker no counts as "could not decide".
     private static let gateRejectConfidence = 0.85
     /// A failed or unanswered decision call stops gating for this long so every action does not
@@ -2213,16 +2233,15 @@ final class Computer: @unchecked Sendable {
 
     static let gateQuestion = "An agent driving an iPhone proposes the screen actions in proposed_actions for the task in task, on the current screen in screen for the front app. Are these actions a reasonable next step? Answer yes when they fit the visible controls and the task, even if not guaranteed; answer no only when they clearly target the wrong place or contradict the task."
 
-    /// Ask the owner's decision model before a tap, long press or text entry. nil means proceed: the
-    /// model clearly agreed, did not clearly disagree, failed/timed out, or no decision model is
-    /// configured — in every case the Chat plan stands. A returned message means the model strongly
-    /// said no: nothing is sent and the fresh screen goes back to the Chat model to choose again.
+    /// Ask the owner's decision model before a batch that contains a gated action (tap, long press,
+    /// text entry, opening an app or a saved routine; a path counts when one of its steps is).
+    /// nil means proceed: the model clearly agreed, did not clearly disagree, failed/timed out, or
+    /// no decision model is configured — in every case the Chat plan stands. A returned message
+    /// means the model strongly said no: nothing is sent and the fresh screen goes back to the Chat
+    /// model to choose again.
     func decisionGate(actions: [JSON], until: Double) async -> String? {
         guard now() >= gateCooldownUntil, !actions.isEmpty else { return nil }
-        let gated = actions.allSatisfy { action in
-            action.object != nil && Self.gatedActionKeys.contains { action[$0] != nil }
-        }
-        guard gated, let decider = config.decider() else { return nil }
+        guard actions.contains(where: { Self.gateApplies(to: $0) }), let decider = config.decider() else { return nil }
         let policy = config.deciderPolicy
         let steps = actions.compactMap { label($0) }.map { StepLabels.withoutTypedText($0) }
         guard !steps.isEmpty else { return nil }

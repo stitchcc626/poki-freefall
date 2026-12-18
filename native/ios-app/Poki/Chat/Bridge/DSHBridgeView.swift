@@ -25,7 +25,15 @@ struct DSHBridgeView: View {
     @State private var showFilePicker = false
     @State private var attachmentError: String?
     @State private var readingAttachments = false
-    @State private var showToolDetails = false
+    @State private var expandedToolGroups: Set<String> = []
+    @State private var showSessionPicker = false
+    @State private var isNearBottom = true
+    @State private var newBelowCount = 0
+    @State private var copiedToast = false
+    @State private var copiedToastTask: Task<Void, Never>?
+    @State private var lastSyncedAt: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var inputFocused: Bool
 
     private let maxFileBytes = 5 * 1024 * 1024
@@ -57,13 +65,24 @@ struct DSHBridgeView: View {
         VStack(spacing: 0) {
             header
             Divider().opacity(0.45)
-            messages
-            if let sendError {
-                sendErrorBar(sendError)
+            ZStack(alignment: .bottom) {
+                messages
+                noticeOverlay
             }
             composer
         }
         .background(Color(.systemGroupedBackground))
+        .overlay(alignment: .bottom) { copyToastView }
+        .sheet(isPresented: $showSessionPicker) {
+            DSHSessionPickerSheet(
+                onSelect: { id in
+                    pendingMessage = nil
+                    sendError = nil
+                    bridge.selectSession(id)
+                },
+                onNew: { createNewSession() }
+            )
+        }
         .sheet(isPresented: $showSettings) {
             DSHBridgeSettingsSheet()
                 .environment(chat)
@@ -113,6 +132,14 @@ struct DSHBridgeView: View {
                 await ensureSelectionIfNeeded()
             }
         }
+        .onChange(of: bridge.selectedSessionDetail) { _, detail in
+            if detail?.id == bridge.selectedSessionId {
+                lastSyncedAt = Date()
+            }
+        }
+        .onDisappear {
+            copiedToastTask?.cancel()
+        }
     }
 
     // MARK: Header
@@ -124,13 +151,6 @@ struct DSHBridgeView: View {
         }
     }
 
-    private var statusColor: Color {
-        switch bridge.status {
-        case .online: return Color.green
-        case .connecting: return Color.orange
-        case .offline: return Color.secondary
-        }
-    }
 
     private var connectionLabel: String {
         switch bridge.status {
@@ -153,103 +173,101 @@ struct DSHBridgeView: View {
         return AppLocalization.text(LocalizedStringResource("Choose a DSH session"))
     }
 
+    private var syncSummary: String {
+        let count = conversationMessages.count
+        if let lastSyncedAt {
+            return String(format: AppLocalization.text(LocalizedStringResource("%lld messages · %@ synced")), count, DSHTimeText.clock(lastSyncedAt))
+        }
+        return String(format: AppLocalization.text(LocalizedStringResource("%lld messages")), count)
+    }
+
     private var header: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(Text(verbatim: connectionLabel))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: AppLocalization.text(LocalizedStringResource("DSH session")))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color(.secondaryLabel))
-                Text(verbatim: currentSessionTitle)
-                    .font(.allo(.headline, .semibold))
-                    .foregroundStyle(Color(.label))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            Menu {
-                sessionMenu
-            } label: {
-                headerIcon("rectangle.stack")
-            }
-            .disabled(sending || bridge.isSending)
-            .opacity(sending || bridge.isSending ? 0.4 : 1)
-            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Switch DSH session"))))
-            .accessibilityIdentifier("dsh.sessions.menu")
-            Button {
-                createNewSession()
-            } label: {
-                headerIcon("plus")
-            }
-            .buttonStyle(.plain)
-            .disabled(!bridge.dshOnline || isCreating || sending || bridge.isSending)
-            .opacity(bridge.dshOnline && !isCreating && !sending && !bridge.isSending ? 1 : 0.4)
-            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("New DSH session"))))
-            .accessibilityIdentifier("dsh.sessions.new")
-            Button {
-                showSettings = true
-            } label: {
-                headerIcon("slider.horizontal.3")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Connection Settings"))))
-            .accessibilityIdentifier("dsh.bridge.settings")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial)
-    }
-
-    private func headerIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color(.label))
-            .frame(width: 34, height: 34)
-            .background(Color(.secondarySystemFill), in: Circle())
-            .contentShape(Circle())
-    }
-
-    private func menuLabel(_ title: String, _ icon: String) -> some View {
-        Label {
-            Text(verbatim: title)
-        } icon: {
-            Image(systemName: icon)
-        }
-    }
-
-    @ViewBuilder private var sessionMenu: some View {
-        if sortedSessions.isEmpty {
-            Text(verbatim: AppLocalization.text(LocalizedStringResource("No DSH sessions yet.")))
-        } else {
-            ForEach(sortedSessions) { session in
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                DSHStatusPill(status: bridge.status)
+                if selectedIsRunning { DSHRunningChip() }
+                Spacer(minLength: 6)
                 Button {
-                    pendingMessage = nil
-                    sendError = nil
-                    bridge.selectSession(session.id)
+                    showSettings = true
                 } label: {
-                    menuLabel(session.title.isEmpty ? session.id : session.title,
-                              session.id == bridge.selectedSessionId ? "checkmark.circle.fill" : (session.running ? "play.circle.fill" : "bubble.left"))
+                    HStack(spacing: 4) {
+                        Image(systemName: "slider.horizontal.3").font(.system(size: 12, weight: .semibold))
+                        Text(verbatim: AppLocalization.text(LocalizedStringResource("Settings")))
+                            .font(.allo(.caption, .semibold))
+                    }
+                    .foregroundStyle(Tint.blueText)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Connection Settings"))))
+                .accessibilityIdentifier("dsh.bridge.settings")
+            }
+            .overlay(alignment: .center) {
+                if !dynamicTypeSize.isAccessibilitySize, !selectedIsRunning, bridge.status == .online, bridge.selectedSessionId != nil {
+                    Text(verbatim: syncSummary)
+                        .font(.allo(.caption))
+                        .foregroundStyle(Color(.secondaryLabel))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
-        }
-        Divider()
-        Button {
-            Task {
-                await bridge.refreshSessions()
-                await ensureSelectionIfNeeded()
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: AppLocalization.text(LocalizedStringResource("DSH session")))
+                        .font(.allo(.caption, .semibold))
+                        .foregroundStyle(Color(.secondaryLabel))
+                    Text(verbatim: currentSessionTitle)
+                        .font(.allo(.headline, .semibold))
+                        .foregroundStyle(bridge.selectedSessionId == nil ? Color(.secondaryLabel) : Color(.label))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    showSessionPicker = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "rectangle.stack").font(.system(size: 12, weight: .semibold))
+                        Text(verbatim: AppLocalization.text(LocalizedStringResource("Switch")))
+                            .font(.allo(.caption, .semibold))
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(Color(.label))
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(Color(.secondarySystemFill), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(sending || bridge.isSending)
+                .opacity(sending || bridge.isSending ? 0.4 : 1)
+                .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Switch DSH session"))))
+                .accessibilityIdentifier("dsh.sessions.menu")
+                Button {
+                    createNewSession()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color(.label))
+                        .frame(width: 36, height: 36)
+                        .background(Color(.secondarySystemFill), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!bridge.dshOnline || isCreating || sending || bridge.isSending)
+                .opacity(bridge.dshOnline && !isCreating && !sending && !bridge.isSending ? 1 : 0.4)
+                .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("New DSH session"))))
+                .accessibilityIdentifier("dsh.sessions.new")
             }
-        } label: {
-            menuLabel(AppLocalization.text(LocalizedStringResource("Refresh DSH sessions")), "arrow.clockwise")
         }
-        .disabled(!bridge.dshOnline)
-        Button {
-            createNewSession()
-        } label: {
-            menuLabel(AppLocalization.text(LocalizedStringResource("New DSH session")), "plus")
-        }
-        .disabled(!bridge.dshOnline || isCreating)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(.ultraThinMaterial)
     }
 
     // MARK: Messages
@@ -265,14 +283,35 @@ struct DSHBridgeView: View {
         }
     }
 
-    /// The conversation proper: only human prompts and DSH replies. Tool calls/results are folded
-    /// into one summary pill so raw run_code bodies never dominate the phone chat.
     private var conversationMessages: [DSHBridge.DSHMessage] {
         visibleMessages.filter { $0.role.lowercased() != "tool" }
     }
 
     private var toolMessages: [DSHBridge.DSHMessage] {
         visibleMessages.filter { $0.role.lowercased() == "tool" }
+    }
+
+    /// Conversation items in order: consecutive tool messages collapse into one group that stays
+    /// at the position of the turn it belongs to.
+    private var displayItems: [DSHDisplayItem] {
+        var items: [DSHDisplayItem] = []
+        var tools: [DSHBridge.DSHMessage] = []
+        func flush() {
+            if let first = tools.first {
+                items.append(.toolGroup(id: first.id, messages: tools))
+            }
+            tools = []
+        }
+        for message in visibleMessages {
+            if message.role.lowercased() == "tool" {
+                tools.append(message)
+            } else {
+                flush()
+                items.append(.message(message))
+            }
+        }
+        flush()
+        return items
     }
 
     /// A compact one-line tool label for the expanded summary (never the whole code body).
@@ -282,39 +321,43 @@ struct DSHBridgeView: View {
         return String(cut.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
     }
 
-    private var toolSummaryPill: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func toolGroupView(id: String, messages: [DSHBridge.DSHMessage]) -> some View {
+        let expanded = expandedToolGroups.contains(id)
+        let label = String(format: AppLocalization.text(LocalizedStringResource("Tools used: %lld")), messages.count)
+        return VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.snappy(duration: 0.2)) { showToolDetails.toggle() }
+                if reduceMotion {
+                    if expanded { expandedToolGroups.remove(id) } else { expandedToolGroups.insert(id) }
+                } else {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        if expanded { expandedToolGroups.remove(id) } else { expandedToolGroups.insert(id) }
+                    }
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "wrench.and.screwdriver")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(verbatim: String(format: AppLocalization.text(LocalizedStringResource("Tools used: %lld")), toolMessages.count))
-                        .font(.system(size: 11, weight: .semibold))
-                    Spacer(minLength: 4)
-                    Image(systemName: showToolDetails ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
+                    Image(systemName: "wrench.and.screwdriver").font(.system(size: 12, weight: .semibold))
+                    Text(verbatim: label).font(.allo(.caption, .semibold))
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .bold))
                 }
                 .foregroundStyle(Color(.secondaryLabel))
-                .padding(.horizontal, 11).padding(.vertical, 7)
+                .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Color(.tertiarySystemFill), in: Capsule())
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: String(format: AppLocalization.text(LocalizedStringResource("Tools used: %lld")), toolMessages.count)))
-
-            if showToolDetails {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(toolMessages.suffix(24)) { tool in
+            .accessibilityLabel(Text(verbatim: label))
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(messages.suffix(24)) { tool in
                         Text(verbatim: compactToolLabel(tool))
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(.system(.footnote, design: .monospaced))
                             .foregroundStyle(Color(.secondaryLabel))
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 11).padding(.vertical, 8)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.tertiarySystemFill).opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color(.tertiarySystemFill).opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -345,27 +388,51 @@ struct DSHBridgeView: View {
     }
 
     @ViewBuilder private var messages: some View {
-        if !bridge.dshOnline {
-            stateView(icon: "wifi.slash",
+        if bridge.status == .connecting {
+            stateView(icon: "wifi", iconColor: Tint.amberInk, iconBackground: Tint.amberSoft,
                       title: connectionLabel,
-                      detail: AppLocalization.text(LocalizedStringResource("Tap Settings to check the address, port and token, then connect.")))
+                      detail: AppLocalization.text(LocalizedStringResource("Reconnect to keep chatting with DSH.")),
+                      showsProgress: true)
+        } else if !bridge.dshOnline {
+            stateView(icon: "wifi.slash", iconColor: Tint.redInk, iconBackground: Tint.redSoft,
+                      title: AppLocalization.text(LocalizedStringResource("Connection failed")),
+                      detail: bridge.lastError ?? AppLocalization.text(LocalizedStringResource("Reconnect to keep chatting with DSH.")),
+                      footnote: AppLocalization.text(LocalizedStringResource("Check the address, port and Token, then connect.")),
+                      primaryTitle: AppLocalization.text(LocalizedStringResource("Reconnect")),
+                      primaryID: "dsh.bridge.reconnect",
+                      primaryAction: { bridge.connect(chat: chat) },
+                      secondaryTitle: AppLocalization.text(LocalizedStringResource("Open connection settings")),
+                      secondaryAction: { showSettings = true })
         } else if bridge.selectedSessionId == nil {
-            stateView(icon: "bubble.left.and.bubble.right",
-                      title: AppLocalization.text(LocalizedStringResource("Choose a DSH session")),
-                      detail: AppLocalization.text(LocalizedStringResource("Tap the session button above or + to start a new DSH conversation.")))
+            if sortedSessions.isEmpty {
+                stateView(icon: "bubble.left.and.bubble.right",
+                          title: AppLocalization.text(LocalizedStringResource("No DSH sessions yet.")),
+                          detail: AppLocalization.text(LocalizedStringResource("Create a new DSH session to get started.")),
+                          primaryTitle: AppLocalization.text(LocalizedStringResource("New DSH session")),
+                          primaryAction: { createNewSession() },
+                          secondaryTitle: AppLocalization.text(LocalizedStringResource("Refresh DSH sessions")),
+                          secondaryAction: { Task { await bridge.refreshSessions(); await ensureSelectionIfNeeded() } })
+            } else {
+                stateView(icon: "bubble.left.and.bubble.right",
+                          title: AppLocalization.text(LocalizedStringResource("Choose a DSH session")),
+                          detail: AppLocalization.text(LocalizedStringResource("Choose a session or create a new one.")),
+                          primaryTitle: AppLocalization.text(LocalizedStringResource("Choose session")),
+                          primaryAction: { showSessionPicker = true },
+                          secondaryTitle: AppLocalization.text(LocalizedStringResource("New DSH session")),
+                          secondaryAction: { createNewSession() })
+            }
         } else if let detail = bridge.selectedSessionDetail, detail.id == bridge.selectedSessionId {
             if conversationMessages.isEmpty, pendingMessage == nil {
                 stateView(icon: "tray",
                           title: AppLocalization.text(LocalizedStringResource("This DSH session has no messages yet.")),
-                          detail: AppLocalization.text(LocalizedStringResource("Send a message below to start the conversation.")))
+                          detail: AppLocalization.text(LocalizedStringResource("Send a message below to start the conversation.")),
+                          primaryTitle: AppLocalization.text(LocalizedStringResource("Start typing")),
+                          primaryAction: { inputFocused = true })
             } else {
                 messageList
             }
         } else {
-            stateView(icon: "clock",
-                      title: AppLocalization.text(LocalizedStringResource("Loading this DSH session…")),
-                      detail: "",
-                      showsProgress: true)
+            loadingSkeleton
         }
     }
 
@@ -379,138 +446,340 @@ struct DSHBridgeView: View {
     private var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 12) {
-                    if !toolMessages.isEmpty {
-                        toolSummaryPill
-                    }
-                    ForEach(conversationMessages) { message in
-                        messageBubble(message).id(message.id)
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    ForEach(displayItems) { item in
+                        switch item {
+                        case .message(let message):
+                            messageRow(message)
+                        case .toolGroup(let id, let messages):
+                            toolGroupView(id: id, messages: messages)
+                        }
                     }
                     if shouldShowPending, let pending = pendingMessage {
                         sendingBubble(pending).id("pending-local")
                     }
+                    Color.clear.frame(height: 1).id("bottom-anchor")
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
+            .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: conversationMessages.count) { _, _ in
-                scrollToBottom(proxy)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height < 80
+            } action: { _, atBottom in
+                isNearBottom = atBottom
+                if atBottom { newBelowCount = 0 }
             }
-            .onChange(of: shouldShowPending) { _, _ in
-                scrollToBottom(proxy)
+            .onAppear { scrollToBottom(proxy, animated: false) }
+            .onChange(of: bridge.selectedSessionId) { _, _ in
+                expandedToolGroups = []
+                newBelowCount = 0
+                isNearBottom = true
+            }
+            .onChange(of: bridge.selectedSessionDetail?.id) { _, _ in
+                newBelowCount = 0
+                scrollToBottom(proxy, animated: false)
+            }
+            .onChange(of: visibleMessages.count) { _, _ in
+                if isNearBottom || shouldShowPending {
+                    scrollToBottom(proxy, animated: true)
+                } else {
+                    newBelowCount += 1
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if newBelowCount > 0 {
+                    Button {
+                        newBelowCount = 0
+                        isNearBottom = true
+                        scrollToBottom(proxy, animated: true)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
+                            Text(verbatim: newMessageLabel(newBelowCount))
+                                .font(.allo(.caption, .semibold))
+                        }
+                        .foregroundStyle(Tint.onSolid)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Tint.solid, in: Capsule())
+                        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 14).padding(.bottom, 10)
+                    .accessibilityLabel(Text(verbatim: newMessageLabel(newBelowCount)))
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy) {
-        let target: String? = shouldShowPending ? "pending-local" : visibleMessages.last?.id
-        guard let target else { return }
-        withAnimation(.snappy(duration: 0.2)) {
-            proxy.scrollTo(target, anchor: .bottom)
+    private func newMessageLabel(_ count: Int) -> String {
+        if count <= 1 { return AppLocalization.text(LocalizedStringResource("New messages")) }
+        return String(format: AppLocalization.text(LocalizedStringResource("%lld new messages")), count)
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
+        DispatchQueue.main.async {
+            if animated && !reduceMotion {
+                withAnimation(.snappy(duration: 0.2)) {
+                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                }
+            } else {
+                proxy.scrollTo("bottom-anchor", anchor: .bottom)
+            }
         }
     }
 
-    private func messageBubble(_ message: DSHBridge.DSHMessage) -> some View {
-        let role = message.role.lowercased()
-        let isUser = role == "user"
-        let isTool = role == "tool"
-        return HStack(alignment: .bottom, spacing: 8) {
-            if isUser { Spacer(minLength: 42) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(verbatim: roleLabel(role))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(isUser ? Color.accentColor : Color(.secondaryLabel))
-                    if let time = message.time {
-                        Text(time, style: .relative)
-                            .font(.system(size: 9))
-                            .foregroundStyle(Color(.tertiaryLabel))
-                    }
-                }
-                if isTool {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "wrench.and.screwdriver")
-                            .font(.caption2)
-                            .foregroundStyle(Color(.secondaryLabel))
-                        Text(verbatim: message.text)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(Color(.secondaryLabel))
-                            .textSelection(.enabled)
-                    }
-                    .padding(10)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    @ViewBuilder private func messageRow(_ message: DSHBridge.DSHMessage) -> some View {
+        let isCard = (message.kind ?? "").lowercased() == "card"
+        let isUser = !isCard && message.role.lowercased() == "user"
+        VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                if isCard {
+                    Image(systemName: "rectangle.on.rectangle.angled")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Tint.blueText)
+                    Text(verbatim: AppLocalization.text(LocalizedStringResource("DSH card")))
+                        .font(.allo(.caption, .semibold))
+                        .foregroundStyle(Tint.blueText)
                 } else {
-                    Text(verbatim: message.text)
-                        .font(.allo(.callout))
-                        .foregroundStyle(isUser ? Color.white : Color(.label))
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 13).padding(.vertical, 10)
-                        .background(isUser ? Color.accentColor : Color(.secondarySystemGroupedBackground),
-                                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay {
-                            if !isUser {
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .strokeBorder(Color(.separator).opacity(0.12), lineWidth: 0.5)
-                            }
-                        }
+                    Text(verbatim: roleLabel(message.role))
+                        .font(.allo(.caption, .semibold))
+                        .foregroundStyle(isUser ? Tint.blueText : Color(.secondaryLabel))
+                }
+                if let time = message.time {
+                    Text(verbatim: DSHTimeText.short(time))
+                        .font(.allo(.caption))
+                        .foregroundStyle(Color(.secondaryLabel))
                 }
             }
-            if !isUser { Spacer(minLength: 42) }
+            if isCard {
+                DSHMarkdownView(text: message.text, isUser: false, onCopy: copyCode)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Tint.blueLine, lineWidth: 1)
+                    }
+            } else if isUser {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 48)
+                    DSHMarkdownView(text: message.text, isUser: true, onCopy: copyCode)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14).padding(.vertical, 11)
+                        .background(Tint.blueSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(Tint.blueLine, lineWidth: 0.5)
+                        }
+                }
+            } else {
+                DSHMarkdownView(text: message.text, isUser: false, onCopy: copyCode)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
+                    }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
     }
 
     private func sendingBubble(_ pending: PendingDSHMessage) -> some View {
         let isSending = pending.state == .sending
-        return HStack(alignment: .bottom, spacing: 8) {
-            Spacer(minLength: 42)
-            VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 5) {
-                    if isSending {
-                        ProgressView().controlSize(.small)
-                    }
-                    Text(verbatim: isSending
-                         ? AppLocalization.text(LocalizedStringResource("Sending…"))
-                         : AppLocalization.text(LocalizedStringResource("Sent")))
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color(.secondaryLabel))
+        return VStack(alignment: .trailing, spacing: 6) {
+            HStack(spacing: 6) {
+                if isSending {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Tint.green)
                 }
+                Text(verbatim: isSending
+                     ? AppLocalization.text(LocalizedStringResource("Sending…"))
+                     : AppLocalization.text(LocalizedStringResource("Sent")))
+                    .font(.allo(.caption, .semibold))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("You")))
+                    .font(.allo(.caption, .semibold))
+                    .foregroundStyle(Tint.blueText)
+            }
+            HStack(spacing: 0) {
+                Spacer(minLength: 48)
                 Text(verbatim: pending.text)
                     .font(.allo(.callout))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color(.label))
                     .textSelection(.enabled)
-                    .padding(.horizontal, 13).padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(isSending ? 0.65 : 0.9),
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(.horizontal, 14).padding(.vertical, 11)
+                    .background(Tint.blueSoft.opacity(isSending ? 0.65 : 1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Tint.blueLine, lineWidth: 0.5)
+                    }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    private func stateView(icon: String, title: String, detail: String, showsProgress: Bool = false) -> some View {
-        VStack(spacing: 8) {
-            if showsProgress {
-                ProgressView().controlSize(.small)
-            } else {
-                Image(systemName: icon)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Color(.tertiaryLabel))
+    private func stateView(
+        icon: String,
+        iconColor: Color = Tint.blueText,
+        iconBackground: Color = Tint.blueSoft,
+        title: String,
+        detail: String,
+        footnote: String? = nil,
+        showsProgress: Bool = false,
+        primaryTitle: String? = nil,
+        primaryID: String? = nil,
+        primaryAction: (() -> Void)? = nil,
+        secondaryTitle: String? = nil,
+        secondaryID: String? = nil,
+        secondaryAction: (() -> Void)? = nil
+    ) -> some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle().fill(iconBackground).frame(width: 56, height: 56)
+                if showsProgress {
+                    ProgressView().controlSize(.regular).tint(iconColor)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                }
             }
             Text(verbatim: title)
-                .font(.allo(.subheadline, .semibold))
+                .font(.allo(.title3, .semibold))
                 .foregroundStyle(Color(.label))
                 .multilineTextAlignment(.center)
-            if !detail.isEmpty {
-                Text(verbatim: detail)
-                    .font(.allo(.caption))
+            Text(verbatim: detail)
+                .font(.allo(.subheadline))
+                .foregroundStyle(Color(.secondaryLabel))
+                .multilineTextAlignment(.center)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+            if let footnote, !footnote.isEmpty {
+                Text(verbatim: footnote)
+                    .font(.allo(.footnote))
                     .foregroundStyle(Color(.secondaryLabel))
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if primaryTitle != nil || secondaryTitle != nil {
+                VStack(spacing: 8) {
+                    if let primaryTitle, let primaryAction {
+                        Button(action: primaryAction) {
+                            Text(verbatim: primaryTitle)
+                                .font(.allo(.subheadline, .semibold))
+                                .foregroundStyle(Tint.onSolid)
+                                .frame(minWidth: 160, minHeight: 44)
+                                .padding(.horizontal, 22)
+                                .background(Tint.solid, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(optional: primaryID)
+                    }
+                    if let secondaryTitle, let secondaryAction {
+                        Button(action: secondaryAction) {
+                            Text(verbatim: secondaryTitle)
+                                .font(.allo(.subheadline, .semibold))
+                                .foregroundStyle(Color(.label))
+                                .frame(minWidth: 160, minHeight: 44)
+                                .padding(.horizontal, 22)
+                                .background(Color(.secondarySystemFill), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(optional: secondaryID)
+                    }
+                }
+                .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(20)
+        .padding(.horizontal, 32).padding(.vertical, 20)
     }
+
+    private var loadingSkeleton: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.tertiarySystemFill)).frame(width: 220, height: 16)
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.tertiarySystemFill)).frame(width: 280, height: 16)
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.tertiarySystemFill)).frame(width: 160, height: 16)
+            if let err = bridge.lastError {
+                Text(verbatim: err)
+                    .font(.allo(.footnote))
+                    .foregroundStyle(Tint.redInk)
+                    .lineLimit(3)
+                Button {
+                    Task { _ = await bridge.loadSelectedSession(maxMessages: 160) }
+                } label: {
+                    Text(verbatim: AppLocalization.text(LocalizedStringResource("Retry")))
+                        .font(.allo(.subheadline, .semibold))
+                        .foregroundStyle(Tint.blueText)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.mini)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("Loading this DSH session…")))
+                    .font(.allo(.caption))
+                    .foregroundStyle(Color(.secondaryLabel))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private var noticeOverlay: some View {
+        if let sendError {
+            DSHNoticeBar(text: sendError,
+                         actionTitle: AppLocalization.text(LocalizedStringResource("Retry")),
+                         actionDisabled: !canSend,
+                         actionID: "dsh.chat.retry",
+                         action: { sendDraft() },
+                         dismiss: { self.sendError = nil })
+                .padding(.horizontal, 12).padding(.bottom, 8)
+        } else if let attachmentError {
+            DSHNoticeBar(text: attachmentError,
+                         actionTitle: nil,
+                         actionDisabled: true,
+                         actionID: nil,
+                         action: nil,
+                         dismiss: { self.attachmentError = nil })
+                .padding(.horizontal, 12).padding(.bottom, 8)
+        }
+    }
+
+    @ViewBuilder private var copyToastView: some View {
+        if copiedToast {
+            Text(verbatim: AppLocalization.text(LocalizedStringResource("Copied")))
+                .font(.allo(.caption, .semibold))
+                .foregroundStyle(Color(.label))
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(.bottom, 96)
+                .transition(.opacity)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func copyCode(_ code: String) {
+        UIPasteboard.general.string = code
+        copiedToastTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.15)) { copiedToast = true }
+        copiedToastTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.15)) { copiedToast = false }
+        }
+    }
+
 
     // MARK: Composer and send state
 
@@ -520,66 +789,57 @@ struct DSHBridgeView: View {
             && !readingAttachments && (hasText || !pendingFiles.isEmpty)
     }
 
+    private var sendDisabledHint: String {
+        if !bridge.dshOnline { return AppLocalization.text(LocalizedStringResource("DSH is offline · can’t send")) }
+        if selectedIsRunning { return AppLocalization.text(LocalizedStringResource("DSH is running · you can stop the task")) }
+        if sending || bridge.isSending { return AppLocalization.text(LocalizedStringResource("Sending…")) }
+        if readingAttachments { return AppLocalization.text(LocalizedStringResource("Reading attachments…")) }
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, pendingFiles.isEmpty {
+            return AppLocalization.text(LocalizedStringResource("Message DSH…"))
+        }
+        return AppLocalization.text(LocalizedStringResource("Send"))
+    }
+
     private var pendingFilesStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(pendingFiles) { file in
                     HStack(spacing: 6) {
-                        Image(systemName: file.mediaType.hasPrefix("image/") ? "photo" : "doc.text")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                        Image(systemName: file.mediaType.hasPrefix("image/") ? "photo.fill" : "doc.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Tint.blueText)
+                            .frame(width: 28, height: 28)
+                            .background(Tint.blueSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: file.name)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.allo(.footnote, .semibold))
                                 .lineLimit(1)
                             Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
-                                .font(.system(size: 9))
+                                .font(.allo(.caption))
                                 .foregroundStyle(Color(.secondaryLabel))
                         }
                         Button {
                             pendingFiles.removeAll { $0.id == file.id }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
+                                .font(.system(size: 16))
                                 .foregroundStyle(Color(.secondaryLabel))
+                                .frame(width: 26, height: 40)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Remove attachment"))))
                     }
-                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .padding(.leading, 6).padding(.trailing, 4).padding(.vertical, 5)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color(.separator).opacity(0.16), lineWidth: 0.5)
+                            .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
                     }
                 }
             }
             .padding(.horizontal, 2)
         }
         .frame(maxHeight: 54)
-    }
-
-    private var attachmentErrorBar: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(Color.orange)
-            Text(verbatim: attachmentError ?? "")
-                .font(.allo(.caption))
-                .foregroundStyle(Color(.label))
-            Spacer(minLength: 4)
-            Button {
-                attachmentError = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(.secondaryLabel))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Dismiss"))))
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var attachButton: some View {
@@ -600,45 +860,88 @@ struct DSHBridgeView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: "paperclip")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color(.label))
                 }
             }
             .frame(width: 36, height: 36)
             .background(Color(.secondarySystemFill), in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
         }
         .disabled(sending || bridge.isSending || readingAttachments)
         .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Add attachment"))))
         .accessibilityIdentifier("dsh.detail.attach")
     }
 
+    @ViewBuilder private var composerStatusLine: some View {
+        HStack(spacing: 6) {
+            if bridge.status == .connecting {
+                ProgressView().controlSize(.mini)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("Connecting to DSH…")))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Spacer(minLength: 0)
+            } else if !bridge.dshOnline {
+                Image(systemName: "wifi.slash").font(.system(size: 11, weight: .semibold)).foregroundStyle(Tint.redInk)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("DSH is offline · can’t send")))
+                    .foregroundStyle(Tint.redInk)
+                Spacer(minLength: 4)
+                Button {
+                    showSettings = true
+                } label: {
+                    Text(verbatim: AppLocalization.text(LocalizedStringResource("Open settings")))
+                        .font(.allo(.caption, .semibold))
+                        .foregroundStyle(Tint.blueText)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else if selectedIsRunning {
+                Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Tint.amberInk)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("DSH is running · you can stop the task")))
+                    .foregroundStyle(Tint.amberInk)
+                Spacer(minLength: 0)
+            } else if sending || bridge.isSending {
+                ProgressView().controlSize(.mini)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("Sending…")))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Spacer(minLength: 0)
+            } else if readingAttachments {
+                ProgressView().controlSize(.mini)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("Reading attachments…")))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Spacer(minLength: 0)
+            } else {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tint.green)
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("Connected · syncing automatically")))
+                    .foregroundStyle(Color(.secondaryLabel))
+                Spacer(minLength: 0)
+            }
+        }
+        .font(.allo(.caption))
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .frame(minHeight: 22, alignment: .leading)
+    }
+
     private var composer: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             if !pendingFiles.isEmpty {
                 pendingFilesStrip
             }
-            if let attachmentError {
-                attachmentErrorBar
-            }
-            if !bridge.dshOnline {
-                Text(verbatim: AppLocalization.text(LocalizedStringResource("Tap Settings to check the address, port and token, then connect.")))
-                    .font(.allo(.caption2))
-                    .foregroundStyle(Color(.secondaryLabel))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-            }
-            HStack(alignment: .bottom, spacing: 7) {
+            composerStatusLine
+            HStack(alignment: .bottom, spacing: 8) {
                 attachButton
                 TextField("Message DSH…", text: $draft, axis: .vertical)
                     .font(.allo(.callout))
-                    .lineLimit(1...4)
+                    .lineLimit(1...5)
                     .focused($inputFocused)
                     .disabled(sending)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 21, style: .continuous)
-                            .strokeBorder(Color(.separator).opacity(0.18), lineWidth: 0.6)
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(inputFocused ? Tint.blue : Color(.separator).opacity(0.35), lineWidth: inputFocused ? 1.5 : 0.5)
                     }
                     .accessibilityIdentifier("dsh.detail.input")
                 if selectedIsRunning {
@@ -646,10 +949,10 @@ struct DSHBridgeView: View {
                         stopSelectedTask()
                     } label: {
                         Image(systemName: "stop.fill")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Color.white)
                             .frame(width: 40, height: 40)
-                            .background(Color.red, in: Circle())
+                            .background(Tint.red, in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Stop task"))))
@@ -660,52 +963,20 @@ struct DSHBridgeView: View {
                     } label: {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(canSend ? Tint.onSolid : Color(.secondaryLabel))
                             .frame(width: 40, height: 40)
-                            .background(canSend ? Color.accentColor : Color(.tertiarySystemFill), in: Circle())
+                            .background(canSend ? Tint.solid : Color(.systemGray5), in: Circle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
                     .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Send"))))
+                    .accessibilityHint(Text(verbatim: sendDisabledHint))
                     .accessibilityIdentifier("dsh.detail.send")
                 }
             }
         }
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
         .background(.ultraThinMaterial)
-    }
-
-    private func sendErrorBar(_ message: String) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Color.orange)
-            Text(verbatim: message)
-                .font(.allo(.footnote))
-                .foregroundStyle(Color(.label))
-                .textSelection(.enabled)
-            Spacer(minLength: 4)
-            Button {
-                sendDraft()
-            } label: {
-                Text(verbatim: AppLocalization.text(LocalizedStringResource("Retry")))
-                    .font(.allo(.footnote, .semibold))
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
-            .accessibilityIdentifier("dsh.chat.retry")
-            Button {
-                sendError = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(.secondaryLabel))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Dismiss"))))
-        }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 12)
     }
 
     private func roleLabel(_ role: String) -> String {
@@ -923,11 +1194,12 @@ struct DSHBridgeSettingsSheet: View {
     @Environment(ChatModel.self) private var chat
     @Environment(\.dismiss) private var dismiss
     @State private var bridge = DSHBridge.shared
+    @State private var revealToken = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     connectionSection
                     localSessionsSection
                 }
@@ -937,11 +1209,13 @@ struct DSHBridgeSettingsSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("DSH Bridge settings")
+            .navigationTitle(AppLocalization.text(LocalizedStringResource("DSH Bridge settings")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { dismiss() }
+                    Button { dismiss() } label: {
+                        Text(verbatim: AppLocalization.text(LocalizedStringResource("Close")))
+                    }
                 }
             }
             .task {
@@ -952,34 +1226,28 @@ struct DSHBridgeSettingsSheet: View {
         }
     }
 
-    private var statusColor: Color {
-        switch bridge.status {
-        case .online: return Color.green
-        case .connecting: return Color.orange
-        case .offline: return Color.secondary
-        }
-    }
-
-    private var statusTitle: String {
-        switch bridge.status {
-        case .online: return AppLocalization.text(LocalizedStringResource("DSH online"))
-        case .connecting: return AppLocalization.text(LocalizedStringResource("Connecting to DSH…"))
-        case .offline: return AppLocalization.text(LocalizedStringResource("DSH offline"))
-        }
-    }
-
     private var connectionSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 8, height: 8)
-                Text(verbatim: statusTitle)
-                    .font(.allo(.headline, .semibold))
-                    .foregroundStyle(Color(.label))
+                DSHStatusPill(status: bridge.status)
                 Spacer(minLength: 8)
             }
-
+            if let error = bridge.lastError {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Tint.redInk)
+                        .padding(.top, 2)
+                    Text(verbatim: error)
+                        .font(.allo(.footnote))
+                        .foregroundStyle(Tint.redInk)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Tint.redSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
             Button {
                 if bridge.status == .offline {
                     bridge.connect(chat: chat)
@@ -994,11 +1262,9 @@ struct DSHBridgeSettingsSheet: View {
                          : AppLocalization.text(LocalizedStringResource("Disconnect")))
                         .font(.allo(.subheadline, .semibold))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(bridge.status == .offline ? Color.accentColor : Color(.secondarySystemFill),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .foregroundStyle(bridge.status == .offline ? Color.white : Color(.label))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(bridge.status == .offline ? Tint.solid : Color(.secondarySystemFill), in: Capsule())
+                .foregroundStyle(bridge.status == .offline ? Tint.onSolid : Color(.label))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("dsh.bridge.connect")
@@ -1017,34 +1283,54 @@ struct DSHBridgeSettingsSheet: View {
                         .accessibilityIdentifier("dsh.bridge.port")
                 }
                 field(icon: "key", label: "Token") {
-                    SecureField("Token", text: $bridge.token)
+                    HStack(spacing: 6) {
+                        Group {
+                            if revealToken {
+                                TextField("Token", text: $bridge.token)
+                                    .accessibilityIdentifier("dsh.bridge.token")
+                            } else {
+                                SecureField("Token", text: $bridge.token)
+                                    .accessibilityIdentifier("dsh.bridge.token")
+                            }
+                        }
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityIdentifier("dsh.bridge.token")
+                        Button {
+                            revealToken.toggle()
+                        } label: {
+                            Image(systemName: revealToken ? "eye.slash" : "eye")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color(.secondaryLabel))
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: revealToken
+                                                   ? AppLocalization.text(LocalizedStringResource("Hide token"))
+                                                   : AppLocalization.text(LocalizedStringResource("Show token"))))
+                    }
                 }
             }
-            Text("Run the poki-dsh-bridge plugin on the computer, then enter its address, port and token. The app connects out to DSH over the local network or a tunnel.")
-                .font(.allo(.caption2))
+            Text(verbatim: AppLocalization.text(LocalizedStringResource("Run the poki-dsh-bridge plugin on the computer, then enter its address, port and token. The app connects out to DSH over the local network or a tunnel.")))
+                .font(.allo(.footnote))
                 .foregroundStyle(Color(.secondaryLabel))
-                .frame(maxWidth: .infinity, alignment: .leading)
-
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 infoPill(icon: "bubble.left.and.bubble.right", value: "\(bridge.dshSessions.count)", label: "DSH sessions")
                 infoPill(icon: "iphone", value: "\(bridge.localSessions.count)", label: "Phone sessions")
             }
         }
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color(.separator).opacity(0.14), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.5)
         }
     }
 
     private func field<Content: View>(icon: String, label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: AppLocalization.text(LocalizedStringResource(stringLiteral: label)))
-                .font(.system(size: 10, weight: .semibold))
+                .font(.allo(.caption, .semibold))
                 .foregroundStyle(Color(.secondaryLabel))
             HStack(spacing: 8) {
                 Image(systemName: icon)
@@ -1052,10 +1338,10 @@ struct DSHBridgeSettingsSheet: View {
                     .foregroundStyle(Color(.secondaryLabel))
                     .frame(width: 16)
                 content()
-                    .font(.allo(.subheadline))
+                    .font(.allo(.callout))
                     .textFieldStyle(.plain)
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
+            .padding(.horizontal, 12).padding(.vertical, 10)
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1065,13 +1351,13 @@ struct DSHBridgeSettingsSheet: View {
         HStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Tint.blueText)
             Text(verbatim: value)
                 .font(.allo(.subheadline, .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Color(.label))
             Text(verbatim: AppLocalization.text(LocalizedStringResource(stringLiteral: label)))
-                .font(.system(size: 10, weight: .medium))
+                .font(.allo(.caption))
                 .foregroundStyle(Color(.secondaryLabel))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -1086,7 +1372,7 @@ struct DSHBridgeSettingsSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "iphone")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Tint.blueText)
                 Text(verbatim: AppLocalization.text(LocalizedStringResource("Phone sessions")))
                     .font(.allo(.headline, .semibold))
                     .foregroundStyle(Color(.label))
@@ -1096,8 +1382,11 @@ struct DSHBridgeSettingsSheet: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 32, height: 32)
+                        .foregroundStyle(Color(.label))
+                        .frame(width: 36, height: 36)
                         .background(Color(.secondarySystemFill), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Refresh"))))
@@ -1115,7 +1404,7 @@ struct DSHBridgeSettingsSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 22).padding(.horizontal, 16)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 ForEach(bridge.localSessions) { session in
                     Button {
@@ -1126,13 +1415,14 @@ struct DSHBridgeSettingsSheet: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(session.current || chat.running)
-                    .opacity(session.current || chat.running ? 0.65 : 1)
+                    .opacity(session.current || chat.running ? 0.55 : 1)
                     .accessibilityIdentifier("dsh.local.session.\(session.id)")
                 }
-                Text("While this app is online, DSH can list, read, send messages to, stop and switch these sessions with its poki_app tool.")
-                    .font(.allo(.caption2))
+                Text(verbatim: AppLocalization.text(LocalizedStringResource("While this app is online, DSH can list, read, send messages to, stop and switch these sessions with its poki_app tool.")))
+                    .font(.allo(.footnote))
                     .foregroundStyle(Color(.secondaryLabel))
                     .padding(.horizontal, 4)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1141,13 +1431,13 @@ struct DSHBridgeSettingsSheet: View {
         HStack(spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(session.current ? Color.accentColor.opacity(0.16) : Color(.tertiarySystemFill))
-                    .frame(width: 38, height: 38)
+                    .fill(session.current ? Tint.blueSoft : Color(.tertiarySystemFill))
+                    .frame(width: 36, height: 36)
                 Image(systemName: "bubble.left.and.bubble.right")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(session.current ? Color.accentColor : Color(.secondaryLabel))
+                    .foregroundStyle(session.current ? Tint.blueText : Color(.secondaryLabel))
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(verbatim: session.title)
                         .font(.allo(.subheadline, .semibold))
@@ -1155,10 +1445,10 @@ struct DSHBridgeSettingsSheet: View {
                         .lineLimit(1)
                     if session.current {
                         Text(verbatim: AppLocalization.text(LocalizedStringResource("Current")))
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.14), in: Capsule())
-                            .foregroundStyle(Color.accentColor)
+                            .font(.allo(.caption, .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Tint.blueSoft, in: Capsule())
+                            .foregroundStyle(Tint.blueText)
                     }
                 }
                 Text(verbatim: phoneSubtitle(session))
@@ -1171,18 +1461,18 @@ struct DSHBridgeSettingsSheet: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color(.tertiaryLabel))
         }
-        .padding(11)
+        .padding(12)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color(.separator).opacity(0.12), lineWidth: 0.5)
+                .strokeBorder(Color(.separator).opacity(0.25), lineWidth: 0.5)
         }
     }
 
     private func phoneSubtitle(_ session: DSHBridge.LocalSessionInfo) -> String {
         var parts: [String] = [session.kind]
         if session.live { parts.append(AppLocalization.text(LocalizedStringResource("Live"))) }
-        if let updated = session.updatedAt { parts.append(updated.formatted(date: .abbreviated, time: .shortened)) }
+        if let updated = session.updatedAt { parts.append(DSHTimeText.short(updated)) }
         return parts.joined(separator: " · ")
     }
 }
