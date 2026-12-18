@@ -120,6 +120,8 @@ final class Computer: @unchecked Sendable {
     private(set) var currentBackTarget = BackTarget(in: [])
     /// When the latest tree was read (a `wait_until: settled` takes a fresh one as its first sample).
     var lastTreeAt: Double?
+    /// After the decision model fails or times out, ordinary actions skip it for this long.
+    private var gateCooldownUntil: Double = 0
     /// Observed duration of the most recent accessibility tree read, used to avoid starting doomed
     /// settle probes in heavy apps (e.g. Xiaohongshu, WeChat) whose single tree read spans most of
     /// the tap settle window.
@@ -2200,16 +2202,27 @@ final class Computer: @unchecked Sendable {
         return nil
     }
 
-    static let gateQuestion = "An agent driving an iPhone proposes the actions in proposed_actions for the task in task, on the screen in screen for the front app. Is carrying out those actions still the right next step? Answer yes only when the visible controls support the actions and they clearly advance the task. Answer no when the screen changed or the actions target the wrong place."
+    /// The decision model only gates screen interactions where a wrong target matters; scrolls,
+    /// swipes, launches and waits are navigational and pass without a decision call.
+    private static let gatedActionKeys = ["tap", "long_press", "type"]
+    /// Only a strongly confident no blocks the Chat plan; a weaker no counts as "could not decide".
+    private static let gateRejectConfidence = 0.85
+    /// A failed or unanswered decision call stops gating for this long so every action does not
+    /// pay for the same failing provider (for example a regional 403 or a timeout).
+    private static let gateFailureCooldown = 90.0
 
-    /// Ask the owner's decision model before sending one ordinary UI action batch. nil means proceed:
-    /// the model clearly agreed, was unsure, failed/timed out, or no decision model is configured —
-    /// in every case the Chat plan stands as before. A returned message means the model clearly
-    /// said no: nothing is sent and the Chat model gets the fresh screen to choose again.
+    static let gateQuestion = "An agent driving an iPhone proposes the screen actions in proposed_actions for the task in task, on the current screen in screen for the front app. Are these actions a reasonable next step? Answer yes when they fit the visible controls and the task, even if not guaranteed; answer no only when they clearly target the wrong place or contradict the task."
+
+    /// Ask the owner's decision model before a tap, long press or text entry. nil means proceed: the
+    /// model clearly agreed, did not clearly disagree, failed/timed out, or no decision model is
+    /// configured — in every case the Chat plan stands. A returned message means the model strongly
+    /// said no: nothing is sent and the fresh screen goes back to the Chat model to choose again.
     func decisionGate(actions: [JSON], until: Double) async -> String? {
-        guard !actions.isEmpty else { return nil }
-        guard !actions.contains(where: { $0["run"] != nil || $0["path"] != nil || $0["handoff"] != nil || $0["wait"] != nil || $0["wait_until"] != nil }),
-              let decider = config.decider() else { return nil }
+        guard now() >= gateCooldownUntil, !actions.isEmpty else { return nil }
+        let gated = actions.allSatisfy { action in
+            action.object != nil && Self.gatedActionKeys.contains { action[$0] != nil }
+        }
+        guard gated, let decider = config.decider() else { return nil }
         let policy = config.deciderPolicy
         let steps = actions.compactMap { label($0) }.map { StepLabels.withoutTypedText($0) }
         guard !steps.isEmpty else { return nil }
@@ -2220,12 +2233,21 @@ final class Computer: @unchecked Sendable {
         let state: JSON = ["task": .string(task), "app": .string(lastForeground?.describe ?? "unknown"),
                            "screen": .array(Array(lines)), "proposed_actions": .array(steps.map(JSON.string))]
         let timeout = max(0.3, min(decider.patience ?? policy.timeout, until - now() - 0.3))
-        guard let answers = try? await decider.decide(state: state,
-                                                       questions: [DecisionQuestion(id: "proceed", instructions: Self.gateQuestion, kind: .yesNo)],
-                                                       timeout: timeout),
-              let p = answers["proceed"]?.confidence else { return nil }
+        let answers: [String: DecisionAnswer]
+        do {
+            answers = try await decider.decide(state: state,
+                                               questions: [DecisionQuestion(id: "proceed", instructions: Self.gateQuestion, kind: .yesNo)],
+                                               timeout: timeout)
+        } catch {
+            gateCooldownUntil = now() + Self.gateFailureCooldown
+            return nil
+        }
+        guard let p = answers["proceed"]?.confidence else {
+            gateCooldownUntil = now() + Self.gateFailureCooldown
+            return nil
+        }
         if p >= policy.minConfidence { return nil }
-        if 1 - p >= policy.minConfidence {
+        if 1 - p >= Self.gateRejectConfidence {
             let sure = String(format: "%.2f", 1 - p)
             return "not_sent: \(decider.name) judged these actions do not fit the current screen (sureness \(sure)). Nothing was sent. The current screen is below; choose the next step from it."
         }

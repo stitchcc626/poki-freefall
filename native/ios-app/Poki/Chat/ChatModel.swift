@@ -952,7 +952,7 @@ final class ChatModel {
         let localTask = "\(prepared.runSession)#\(token)"
         switch prepared.engine {
         case .instant(let plan):
-            let captureTaskID = await began("instant", prepared.provider, prepared.model, task: prepared.text, countedScroll: prepared.countedScroll, isRetry: prepared.isRetry)
+            let captureTaskID = await began("instant", prepared.provider, prepared.model, task: prepared.text, countedScroll: prepared.countedScroll, isRetry: prepared.isRetry, hideLiveActivity: prepared.mode == .automation)
             defer { app.chatCaptureTaskEnded(captureTaskID) }
             guard runToken == token, !Task.isCancelled else { app.finishTask(switching: false, localTask: localTask); return }
             var failure: String?
@@ -980,7 +980,7 @@ final class ChatModel {
             running = false
             awaitingModel = false
         case .direct(let client, let instructions, let notes):
-            let captureTaskID = await began("direct", prepared.provider, prepared.model, task: prepared.text, countedScroll: prepared.countedScroll, isRetry: prepared.isRetry)
+            let captureTaskID = await began("direct", prepared.provider, prepared.model, task: prepared.text, countedScroll: prepared.countedScroll, isRetry: prepared.isRetry, hideLiveActivity: prepared.mode == .automation)
             defer { app.chatCaptureTaskEnded(captureTaskID) }
             guard runToken == token, !Task.isCancelled else { app.finishTask(switching: false, localTask: localTask); return }
             offeredMemories = notes
@@ -1030,7 +1030,7 @@ final class ChatModel {
             }
             let splitSession = splitViewSession
             let captureTaskID = await began("pi", prepared.provider, prepared.model, task: prepared.text,
-                        countedScroll: prepared.countedScroll, isRetry: prepared.isRetry, splitViewSession: splitSession)
+                        countedScroll: prepared.countedScroll, isRetry: prepared.isRetry, splitViewSession: splitSession, hideLiveActivity: prepared.mode == .automation)
             defer { app.chatCaptureTaskEnded(captureTaskID) }
             guard runToken == token, !Task.isCancelled else { app.finishTask(switching: false, localTask: localTask); return }
             awaitingModel = true
@@ -1301,7 +1301,8 @@ final class ChatModel {
     private var captureTaskID = UUID()
 
     private func began(_ engine: String, _ provider: ModelProvider, _ model: String, task: String,
-                       countedScroll: MessageScroll?, isRetry: Bool, splitViewSession: String? = nil) async -> UUID {
+                       countedScroll: MessageScroll?, isRetry: Bool, splitViewSession: String? = nil,
+                       hideLiveActivity: Bool = false) async -> UUID {
         let taskID = UUID()
         captureTaskID = taskID
         taskStart = Date(); toolCalls = 0; taskResult = nil; taskText = task
@@ -1319,6 +1320,9 @@ final class ChatModel {
         // Split View needs both apps before the first model tool runs.
         if splitViewSession != nil { app.prepareForTask() }
         await app.chatTaskBegan(splitViewSession: splitViewSession)
+        // Automation tasks drive other apps: hide Poki's Live Activity for this task so a stray tap
+        // cannot land on its banner. The existing "Let Poki Hide the Live Activity" setting guards it.
+        if hideLiveActivity { _ = await app.hideLiveActivityForCapture(task: .chat(taskID)) }
         // find_app and the task's icons see the phone's current apps.
         InstalledApps.shared.refreshSoon()
         AppLog.shared.add("chat", "task started: \(engine), \(provider.rawValue)/\(model)")
