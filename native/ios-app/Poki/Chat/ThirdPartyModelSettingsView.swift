@@ -80,17 +80,17 @@ struct ThirdPartyModelSettingsView: View {
     @ViewBuilder private var primarySection: some View {
         Section {
             if use == .decision {
-                Toggle("用于 Decisions", isOn: decisionEnabled)
+                Toggle("Use for Decisions", isOn: decisionEnabled)
                     .accessibilityIdentifier("thirdparty.decision.enabled")
             }
             Button { showingModelPicker = true } label: {
                 HStack {
-                    Text("模型")
+                    Text("Model")
                     Spacer()
                     if loadingModels {
                         ProgressView()
                     } else {
-                        Text(verbatim: modelName.isEmpty ? AppLocalization.text("选择模型") : modelName)
+                        Text(verbatim: modelName.isEmpty ? AppLocalization.text("Choose a model") : modelName)
                             .foregroundStyle(modelName.isEmpty ? Color(.secondaryLabel) : Color(.label))
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -115,8 +115,8 @@ struct ThirdPartyModelSettingsView: View {
             Text(use.title).settingsHeader()
         } footer: {
             Text(use == .decision
-                 ? AppLocalization.text("Decisions 是可选的小模型，只在 iOS 自动化需要快速判断时使用（例如控件移动或改名、判断步骤是否完成）。关闭、超时或置信不足时由 Chat 模型继续。")
-                 : AppLocalization.text("Senses 模型用于屏幕洞察与笔记；它和其他请求一样复用当前 Chat 模型的连接。"))
+                 ? AppLocalization.text("Decisions is an optional small model, used only when iOS automation needs a quick judgement (for example a control moved or was renamed, or whether a step finished). When it is off, times out or is unsure, the Chat model carries on.")
+                 : AppLocalization.text("The Senses model reads the screen and takes notes; it reuses the current Chat model’s connection like any other request."))
                 .settingsFooter()
         }
     }
@@ -129,31 +129,31 @@ struct ThirdPartyModelSettingsView: View {
             if on {
                 guard save(announce: false) else { return }
                 QuickFixes.choice = .thirdParty
-                status = AppLocalization.text("已启用用于 Decisions。")
+                status = AppLocalization.text("Enabled for Decisions.")
             } else if QuickFixes.choice == .thirdParty {
                 QuickFixes.choice = .none
-                status = AppLocalization.text("已关闭 Decisions；iOS 自动化快速判断改由 Chat 模型处理。")
+                status = AppLocalization.text("Decisions is off; the Chat model now makes quick judgements for iOS automation.")
             }
         })
     }
 
     private var decisionStatusLine: String {
         let trimmed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return AppLocalization.text("还没有可用模型：请选择模型并保存。") }
+        guard !trimmed.isEmpty else { return AppLocalization.text("No model yet: choose one and save.") }
         let saved = ThirdPartyModels.config(for: .decision)
-        if saved?.trimmedModel != trimmed { return AppLocalization.text("尚未保存：点击保存后生效。") }
+        if saved?.trimmedModel != trimmed { return AppLocalization.text("Not saved yet: tap Save to apply.") }
         guard ThirdPartyModels.isConfigured(for: .decision) else {
-            return AppLocalization.text("当前 Chat 连接缺少可用 API Key，暂时无法启用。")
+            return AppLocalization.text("The current Chat connection has no usable API key, so this stays off.")
         }
         if QuickFixes.choice == .thirdParty {
-            let format = AppLocalization.text("已启用：需要快速判断时先调用 %@；只有失败、超时或置信不足才回退 Chat 模型。")
+            let format = AppLocalization.text("Enabled: %@ is tried first for quick judgements; the Chat model is the fallback when it fails, times out or is unsure.")
             return String(format: format, trimmed)
         }
         if QuickFixes.choice == .none {
-            return AppLocalization.text("未启用；保存有效模型后会自动启用。")
+            return AppLocalization.text("Off; it turns on automatically once a valid model is saved.")
         }
-        let other = QuickFixes.name ?? AppLocalization.text("其他模型")
-        let format = AppLocalization.text("未启用；当前 Decisions 使用 %@。打开开关可切换为 %@。")
+        let other = QuickFixes.name ?? AppLocalization.text("Another model")
+        let format = AppLocalization.text("Off; Decisions is using %@. Turn the switch on to use %@ instead.")
         return String(format: format, other, trimmed)
     }
 
@@ -163,7 +163,7 @@ struct ThirdPartyModelSettingsView: View {
         Section {
             Button("Save") { _ = save(announce: true) }
                 .accessibilityIdentifier("thirdparty.\(use.rawValue).save")
-            Button(testing ? "Testing…" : "Test Connection") {
+            Button(LocalizedStringKey(testing ? "Testing…" : "Test Connection")) {
                 testing = true
                 status = nil
                 guard save(announce: false) else { testing = false; return }
@@ -191,7 +191,7 @@ struct ThirdPartyModelSettingsView: View {
     private var advancedSection: some View {
         Section {
             DisclosureGroup(isExpanded: $showAdvanced) {
-                Button(loadingModels ? "Reading the Model List…" : "Refresh Model List") {
+                Button(LocalizedStringKey(loadingModels ? "Reading the Model List…" : "Refresh Model List")) {
                     Task { await loadModels() }
                 }
                 .disabled(loadingModels)
@@ -245,8 +245,8 @@ struct ThirdPartyModelSettingsView: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("高级设置")
-                    Text("连接、格式、端点与默认值")
+                    Text("Advanced Settings")
+                    Text("Connection, format, endpoint and defaults")
                         .font(.allo(.caption))
                         .foregroundStyle(Color(.secondaryLabel))
                 }
@@ -379,11 +379,11 @@ struct ThirdPartyModelSettingsView: View {
             modelName = config.trimmedModel
             if use == .decision, config.isValid, QuickFixes.choice == .none || QuickFixes.choice == .thirdParty {
                 QuickFixes.choice = .thirdParty
-                status = announce ? AppLocalization.text("已保存并用于 Decisions。") : nil
+                status = announce ? AppLocalization.text("Saved and used for Decisions.") : nil
             } else if use == .decision, announce {
-                status = AppLocalization.text("已保存。未切换当前 Decisions 模型。")
+                status = AppLocalization.text("Saved. The current Decisions model was not switched.")
             } else {
-                status = announce ? AppLocalization.text("已保存。") : nil
+                status = announce ? AppLocalization.text("Saved.") : nil
             }
             return true
         } catch {

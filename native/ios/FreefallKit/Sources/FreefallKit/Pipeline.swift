@@ -63,19 +63,24 @@ private final class RiskBoard: @unchecked Sendable {
         if activeRisk > peakRisk { peakRisk = activeRisk }
     }
 
-    func riskFinished() {
-        lock.lock(); defer { lock.unlock() }
-        activeRisk = max(0, activeRisk - 1)
-    }
-
     func peak() -> Int { lock.lock(); defer { lock.unlock() }; return peakRisk }
 
-    func submit(_ item: GatedCommand) {
+    /// The risk check for one command ended. The count and the verdict are handed over under one
+    /// lock: when `close` runs in between (as it could when they were two calls), it would see no
+    /// check in flight and release the command's waiter with nil, and the verdict would be dropped.
+    func finishRisk(_ item: GatedCommand) {
         lock.lock()
+        activeRisk = max(0, activeRisk - 1)
         let waiter = waiters.removeValue(forKey: item.command.sequence)
         if waiter == nil { ready[item.command.sequence] = item }
+        var pending: [CheckedContinuation<GatedCommand?, Never>] = []
+        if closed && activeRisk == 0 {
+            pending = Array(waiters.values)
+            waiters.removeAll()
+        }
         lock.unlock()
         waiter?.resume(returning: item)
+        for continuation in pending { continuation.resume(returning: nil) }
     }
 
     /// In-order consumption: wait for the given sequence, nil once the stream is closed past it.
@@ -156,6 +161,29 @@ private final class MetricBox: @unchecked Sendable {
     }
 }
 
+/// The risk tasks of one run, reachable from its cancellation handler, which runs beside the body.
+private final class RiskTaskList: @unchecked Sendable {
+    private let lock = NSLock()
+    private var tasks: [Task<Void, Never>] = []
+    private var cancelled = false
+    func append(_ task: Task<Void, Never>) {
+        lock.lock()
+        tasks.append(task)
+        let cancelled = self.cancelled
+        lock.unlock()
+        // A check launched as the run is cancelled would otherwise keep going unwatched.
+        if cancelled { task.cancel() }
+    }
+    func cancelAll() {
+        lock.lock()
+        cancelled = true
+        let tasks = self.tasks
+        lock.unlock()
+        for task in tasks { task.cancel() }
+    }
+    var values: [Task<Void, Never>] { lock.lock(); defer { lock.unlock() }; return tasks }
+}
+
 /// Freefall's pipeline: every line is parsed, risk-checked and dispatched as soon as it arrives,
 /// while the planner model is still writing. Execution order is preserved; risk checks overlap.
 public struct PipelinedCommandRunner: Sendable {
@@ -186,8 +214,8 @@ public struct PipelinedCommandRunner: Sendable {
         let start = now()
         let board = RiskBoard()
         let box = MetricBox()
+        let riskTasks = RiskTaskList()
         var parser = CommandStreamParser()
-        var riskTasks: [Task<Void, Never>] = []
         var cancelled = false
 
         let executor = Task { () -> (Int, Int) in
@@ -219,35 +247,50 @@ public struct PipelinedCommandRunner: Sendable {
                 let assess = self.assess
                 let task = Task {
                     let verdict = await assess(command)
-                    board.riskFinished()
-                    board.submit(GatedCommand(command: command, verdict: verdict))
+                    board.finishRisk(GatedCommand(command: command, verdict: verdict))
                 }
                 riskTasks.append(task)
             }
         }
 
-        for chunk in chunks {
-            if Task.isCancelled { cancelled = true; break }
-            if chunk.delayMs > 0 {
-                do { try await sleep(chunk.delayMs) } catch { cancelled = true; break }
+        return await withTaskCancellationHandler {
+            for chunk in chunks {
+                if Task.isCancelled { cancelled = true; break }
+                if chunk.delayMs > 0 {
+                    do { try await sleep(chunk.delayMs) } catch { cancelled = true; break }
+                }
+                if Task.isCancelled { cancelled = true; break }
+                launch(parser.feed(chunk.text))
             }
-            if Task.isCancelled { cancelled = true; break }
-            launch(parser.feed(chunk.text))
-        }
-        if !cancelled { launch(parser.finish()) }
-        box.noteStreamEnd(at: now())
-        if cancelled {
+            if !cancelled { launch(parser.finish()) }
+            box.noteStreamEnd(at: now())
+            if cancelled || Task.isCancelled {
+                cancelled = true
+                executor.cancel()
+                board.cancelWaiters()
+                box.mutate { $0.cancelled = true }
+            }
+            board.close()
+            let (allowed, denied) = await executor.value
+            // Every risk check has finished by the time the executor ends without cancellation
+            // (the board only lets it past a sequence once its verdict is in), so this is a
+            // collection, not a wait. After a cancellation it is skipped: a check that ignores
+            // cancellation must not hold the run's caller.
+            if !cancelled && !Task.isCancelled {
+                for task in riskTasks.values { _ = await task.value }
+            }
+            if Task.isCancelled {
+                cancelled = true
+                box.mutate { $0.cancelled = true }
+            }
+            return box.finish(start: start, now: now(), peakRisk: board.peak(), allowed: allowed, denied: denied)
+        } onCancel: {
+            // The executor and the risk checks are not children of the caller, so cancellation does
+            // not reach them by itself: stop them here, and release the executor instead of letting
+            // it wait for a verdict that may never come.
             executor.cancel()
             board.cancelWaiters()
-            box.mutate { $0.cancelled = true }
+            riskTasks.cancelAll()
         }
-        board.close()
-        let (allowed, denied) = await executor.value
-        for task in riskTasks { _ = await task.value }
-        if Task.isCancelled {
-            cancelled = true
-            box.mutate { $0.cancelled = true }
-        }
-        return box.finish(start: start, now: now(), peakRisk: board.peak(), allowed: allowed, denied: denied)
     }
 }

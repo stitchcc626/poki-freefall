@@ -556,7 +556,7 @@ struct ModelTickList: View {
                     .accessibilityAddTraits(row.on ? .isSelected : [])
                 }
                 if refreshes {
-                    Button(loading ? "Reading the Model List…" : "Refresh Model List") { refresh() }.disabled(loading)
+                    Button(LocalizedStringKey(loading ? "Reading the Model List…" : "Refresh Model List")) { refresh() }.disabled(loading)
                 }
                 if case .custom = provider, use == .chat || use == .voice {
                     Button("Add Model", systemImage: "plus") { typed = ""; adding = true }

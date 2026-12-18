@@ -38,7 +38,7 @@ struct SandboxBrowserView: View {
                 if model.isLoading { ProgressView(value: min(max(model.progress, 0), 1)) }
                 SandboxWebView(webView: model.webView)
             }
-            .navigationTitle(model.title.isEmpty ? "Sandbox Browser" : model.title)
+            .navigationTitle(model.title.isEmpty ? AppLocalization.text(LocalizedStringResource("Sandbox Browser")) : model.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
             .onChange(of: model.urlString) { _, value in

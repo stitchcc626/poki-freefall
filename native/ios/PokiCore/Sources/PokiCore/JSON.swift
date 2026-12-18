@@ -90,6 +90,17 @@ extension JSON: Codable {
     }
 }
 
+/// A value JSON has no text for: a non-finite number, and where in the tree it was.
+public struct JSONValueError: Error, Equatable, CustomStringConvertible {
+    /// Where the value was, as a path such as "messages[2].score" ("" for the top).
+    public let path: String
+    /// What the number was: "nan", "infinity" or "-infinity".
+    public let value: String
+    public var description: String {
+        "\(path.isEmpty ? "the value" : path) is \(value), which JSON cannot hold"
+    }
+}
+
 extension JSON {
     public static func parse(_ data: Data) throws -> JSON {
         let raw = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
@@ -127,16 +138,54 @@ extension JSON {
         throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Unsupported JSON value"))
     }
 
-    public func data() -> Data {
+    /// The bytes of this value, throwing when it holds something JSON cannot write.
+    public func encoded() throws -> Data {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(128)
-        if !writeUTF8(into: &bytes) {
-            return Data("null".utf8)
+        guard writeUTF8(into: &bytes) else {
+            throw firstInvalidValue() ?? JSONValueError(path: "", value: "not representable")
+        }
+        return Data(bytes)
+    }
+
+    /// The bytes of this value. A value JSON cannot hold (a non-finite number) becomes an explicit
+    /// error object naming it, never a silent `null`; callers that can handle it use `encoded()`.
+    public func data() -> Data {
+        if let good = try? encoded() { return good }
+        let reason = firstInvalidValue()?.description ?? "a value JSON cannot hold"
+        var bytes: [UInt8] = []
+        if !Self.errorObject(reason).writeUTF8(into: &bytes) {
+            return Data("{\"error\":{\"code\":\"invalid_json_value\",\"message\":\"a value JSON cannot hold\"}}".utf8)
         }
         return Data(bytes)
     }
 
     public func serialized() -> String { String(decoding: data(), as: UTF8.self) }
+
+    /// The first value in this tree that JSON cannot write, with where it was.
+    func firstInvalidValue(path: String = "") -> JSONValueError? {
+        switch self {
+        case .number(let n):
+            guard !n.isFinite else { return nil }
+            return JSONValueError(path: path, value: n.isNaN ? "nan" : (n > 0 ? "infinity" : "-infinity"))
+        case .array(let items):
+            for (index, item) in items.enumerated() {
+                if let bad = item.firstInvalidValue(path: "\(path)[\(index)]") { return bad }
+            }
+            return nil
+        case .object(let object):
+            for key in object.keys.sorted() {
+                if let bad = object[key]!.firstInvalidValue(path: path.isEmpty ? key : "\(path).\(key)") { return bad }
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private static func errorObject(_ message: String) -> JSON {
+        ["error": ["code": "invalid_json_value", "message": .string(message)]]
+    }
 
     @discardableResult
     private func writeUTF8(into out: inout [UInt8]) -> Bool {

@@ -29,26 +29,58 @@ public struct FreefallCommand: Sendable, Equatable, Codable {
 public enum CommandParseError: Error, Equatable, Sendable {
     case unterminatedQuote
     case missingVerb
+    /// One line grew past `CommandStreamParser.maxLineLength`; it is dropped up to its newline.
+    case lineTooLong
 }
 
 /// Turns a reply that arrives in arbitrary chunks into complete commands, line by line.
 /// Nothing waits for the whole reply: a command is emitted the moment its newline arrives.
 public struct CommandStreamParser: Sendable {
-    private var buffer = ""
+    /// A line longer than this is not a command: the buffer is dropped instead of growing forever.
+    public static let maxLineLength = 1 << 20
+    private var buffer: [Character] = []
+    private var inQuotes = false
+    private var escaping = false
+    private var discarding = false
     private var sequence = 0
     private var finished = false
 
     public init() {}
 
     /// Feed any fragment of the model's output; returns every command that became complete.
+    /// A newline only ends a line outside quotes: `type "a\nb"` is one command.
     public mutating func feed(_ delta: String) -> [Result<FreefallCommand, CommandParseError>] {
         guard !finished else { return [] }
-        buffer += delta
         var out: [Result<FreefallCommand, CommandParseError>] = []
-        while let newline = buffer.firstIndex(where: { $0 == "\n" || $0 == "\r" }) {
-            let line = String(buffer[buffer.startIndex..<newline])
-            buffer.removeSubrange(buffer.startIndex...newline)
-            if let result = parse(line) { out.append(result) }
+        for ch in delta {
+            if discarding {
+                // An oversized line is dropped whole: only its closing newline matters.
+                if escaping { escaping = false }
+                else if inQuotes {
+                    if ch == "\\" { escaping = true } else if ch == "\"" { inQuotes = false }
+                } else if ch == "\"" { inQuotes = true }
+                else if ch == "\n" || ch == "\r" { discarding = false }
+                continue
+            }
+            buffer.append(ch)
+            if escaping { escaping = false; continue }
+            if inQuotes {
+                if ch == "\\" { escaping = true } else if ch == "\"" { inQuotes = false }
+                continue
+            }
+            if ch == "\"" { inQuotes = true; continue }
+            if ch == "\n" || ch == "\r" {
+                buffer.removeLast()
+                let line = String(buffer)
+                buffer.removeAll(keepingCapacity: true)
+                if let result = parse(line) { out.append(result) }
+                continue
+            }
+            if buffer.count > Self.maxLineLength {
+                buffer.removeAll(keepingCapacity: true)
+                discarding = true
+                out.append(.failure(.lineTooLong))
+            }
         }
         return out
     }
@@ -57,18 +89,21 @@ public struct CommandStreamParser: Sendable {
         guard !finished else { return [] }
         finished = true
         var out: [Result<FreefallCommand, CommandParseError>] = []
-        if !buffer.isEmpty, let result = parse(buffer) { out.append(result) }
-        buffer = ""
+        if !discarding, !buffer.isEmpty, let result = parse(String(buffer)) { out.append(result) }
+        buffer.removeAll()
+        discarding = false
         return out
     }
 
     private mutating func parse(_ rawLine: String) -> Result<FreefallCommand, CommandParseError>? {
         let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.isEmpty, !line.hasPrefix("#") else { return nil }
-        let seq = sequence
-        sequence += 1
         do {
-            return .success(try CommandStreamParser.parseLine(line, sequence: seq))
+            let command = try CommandStreamParser.parseLine(line, sequence: sequence)
+            // Only a command that was emitted takes a sequence number: a malformed line must not
+            // leave a gap, or the in-order executor would wait on a sequence that never arrives.
+            sequence += 1
+            return .success(command)
         } catch let error as CommandParseError {
             return .failure(error)
         } catch {

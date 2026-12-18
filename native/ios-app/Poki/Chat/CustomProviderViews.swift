@@ -193,7 +193,7 @@ struct CustomProviderEditor: View {
                 Section {
                     Button(action: { test(closeIfPassed: false) }) {
                         HStack {
-                            Text(testing ? "Testing…" : "Test Connection")
+                            Text(LocalizedStringKey(testing ? "Testing…" : "Test Connection"))
                             Spacer()
                             if testing { ProgressView() }
                         }
@@ -232,7 +232,7 @@ struct CustomProviderEditor: View {
                 testing = false
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(saved ? "Done" : "Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(LocalizedStringKey(saved ? "Done" : "Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave || testing) }
             }
         }

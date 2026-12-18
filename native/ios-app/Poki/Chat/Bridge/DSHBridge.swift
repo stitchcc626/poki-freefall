@@ -77,7 +77,10 @@ final class DSHBridge {
 
     static let hostKey = "dsh.bridge.host"
     static let portKey = "dsh.bridge.port"
-    static let tokenKey = "dsh.bridge.token"
+    /// Where the token used to live: UserDefaults is backed up and readable at rest.
+    static let legacyTokenKey = "dsh.bridge.token"
+    /// The token's account in the app's Keychain service.
+    static let tokenAccount = "dsh.bridge.token"
     private static let lastPhoneModeKey = "dsh.bridge.lastPhoneMode"
     private static let phoneModes: Set<String> = ["automation", "sandbox", "auto"]
 
@@ -87,14 +90,27 @@ final class DSHBridge {
     var port: String {
         didSet { UserDefaults.standard.set(port, forKey: Self.portKey) }
     }
+    /// The bridge token: kept in the Keychain, never in UserDefaults (backed up and readable at
+    /// rest) and never in the URL (addresses end up in logs and in the plugin's activity list).
     var token: String {
-        didSet { UserDefaults.standard.set(token, forKey: Self.tokenKey) }
+        didSet {
+            guard token != oldValue else { return }
+            do {
+                if token.isEmpty { Keychain.delete(Self.tokenAccount) }
+                else { try Keychain.write(Data(token.utf8), account: Self.tokenAccount) }
+            } catch {
+                lastError = AppLocalization.text(LocalizedStringResource("The DSH token could not be saved in the keychain."))
+                AppLog.shared.add("dsh-bridge", "token save failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: Observable state
 
     private(set) var status: ConnectionStatus = .offline
     private(set) var lastError: String?
+    /// Set when the address is plain ws://: the token and every message travel in clear text.
+    private(set) var transportWarning: String?
     private(set) var dshVersion = ""
     private(set) var dshSessions: [DSHSessionInfo] = []
     private(set) var localSessions: [LocalSessionInfo] = []
@@ -127,6 +143,7 @@ final class DSHBridge {
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var selectionLoadTask: Task<Void, Never>?
     @ObservationIgnored private var pending: [String: CheckedContinuation<[String: Any], Error>] = [:]
+    @ObservationIgnored private var pendingTimeouts: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var wantsConnection = false
     @ObservationIgnored private var lastPongAt: Date?
 
@@ -134,7 +151,23 @@ final class DSHBridge {
         let defaults = UserDefaults.standard
         host = defaults.string(forKey: Self.hostKey) ?? ""
         port = defaults.string(forKey: Self.portKey) ?? "48765"
-        token = defaults.string(forKey: Self.tokenKey) ?? ""
+        let saved = ((try? Keychain.read(Self.tokenAccount)) ?? nil).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        if !saved.isEmpty {
+            token = saved
+            defaults.removeObject(forKey: Self.legacyTokenKey)
+        } else if let legacy = defaults.string(forKey: Self.legacyTokenKey), !legacy.isEmpty {
+            // One-time move out of UserDefaults. The old copy is kept until the keychain takes it,
+            // so a keychain failure cannot lose the token.
+            token = legacy
+            do {
+                try Keychain.write(Data(legacy.utf8), account: Self.tokenAccount)
+                defaults.removeObject(forKey: Self.legacyTokenKey)
+            } catch {
+                AppLog.shared.add("dsh-bridge", "token migration to the keychain failed: \(error.localizedDescription)")
+            }
+        } else {
+            token = ""
+        }
     }
 
     /// Called by the bridge UI so incoming DSH requests can act on the live chat.
@@ -144,36 +177,52 @@ final class DSHBridge {
 
     // MARK: Endpoint
 
-    func endpointURL() -> URL? {
+    /// What is wrong with a plain-text bridge address, in the owner's words.
+    static var plaintextWarning: String {
+        AppLocalization.text(LocalizedStringResource("This connection is plain ws://: the token and every message can be read on the network. Use wss:// (a tunnel or an address with TLS) when you can."))
+    }
+
+    /// The socket to dial and the token to prove it with. The token never goes in the URL: the
+    /// address is the part that ends up in logs and in the plugin's activity list. A bare host
+    /// dials wss; ws is kept only when it is written out, and is warned about.
+    func connection() -> (url: URL, token: String, plaintext: Bool)? {
         let rawHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rawHost.isEmpty, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard !rawHost.isEmpty else { return nil }
         let portText = port.trimmingCharacters(in: .whitespacesAndNewlines)
         let portNumber = portText.isEmpty ? "48765" : portText
         let source: String
         if rawHost.contains("://") {
             source = rawHost
         } else if rawHost.contains(":") {
-            source = "ws://" + rawHost
+            source = "wss://" + rawHost
         } else {
-            source = "ws://" + rawHost + ":" + portNumber
+            source = "wss://" + rawHost + ":" + portNumber
         }
         guard var components = URLComponents(string: source) else { return nil }
         if components.scheme == "http" { components.scheme = "ws" }
         if components.scheme == "https" { components.scheme = "wss" }
+        guard let scheme = components.scheme?.lowercased(), scheme == "ws" || scheme == "wss" else { return nil }
         if components.path.isEmpty || components.path == "/" { components.path = "/ws" }
-        var items = components.queryItems ?? []
-        if !items.contains(where: { $0.name == "token" }) {
-            items.append(URLQueryItem(name: "token", value: token.trimmingCharacters(in: .whitespacesAndNewlines)))
+        // A token pasted in the address is moved to the header, not sent in the URL.
+        var fromURL = ""
+        if let items = components.queryItems {
+            fromURL = items.first(where: { $0.name == "token" })?.value ?? ""
+            let kept = items.filter { $0.name != "token" }
+            components.queryItems = kept.isEmpty ? nil : kept
         }
-        components.queryItems = items
-        return components.url
+        let typed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let used = typed.isEmpty ? fromURL : typed
+        guard !used.isEmpty, let url = components.url else { return nil }
+        return (url, used, scheme == "ws")
     }
+
+    func endpointURL() -> URL? { connection()?.url }
 
     // MARK: Connect lifecycle
 
     func connect(chat: ChatModel) {
         self.chat = chat
-        guard let url = endpointURL() else {
+        guard let target = connection() else {
             lastError = BridgeError.notConfigured.localizedDescription
             return
         }
@@ -181,7 +230,11 @@ final class DSHBridge {
         wantsConnection = true
         status = .connecting
         lastError = nil
-        let task = URLSession.shared.webSocketTask(with: url)
+        transportWarning = target.plaintext ? Self.plaintextWarning : nil
+        if let warning = transportWarning { AppLog.shared.add("dsh-bridge", warning) }
+        var handshake = URLRequest(url: target.url)
+        handshake.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
+        let task = URLSession.shared.webSocketTask(with: handshake)
         socket = task
         task.resume()
         receiveLoop(task)
@@ -197,6 +250,10 @@ final class DSHBridge {
                 self.dshVersion = (payload["dshVersion"] as? String) ?? ""
                 self.startHeartbeat()
                 await self.refreshSessions()
+                // The settings page shows lastError: keep the plaintext warning there until the
+                // next successful request replaces it (a warning row of its own is UI work). A
+                // real error from the refresh stays as it is.
+                if let warning = self.transportWarning, self.lastError == nil { self.lastError = warning }
             } catch {
                 guard self.socket === task else { return }
                 self.failConnection(error)
@@ -285,6 +342,9 @@ final class DSHBridge {
     private func failPending(_ error: Error) {
         let waiters = pending
         pending.removeAll()
+        let timeouts = pendingTimeouts
+        pendingTimeouts.removeAll()
+        for task in timeouts.values { task.cancel() }
         for (_, continuation) in waiters {
             continuation.resume(throwing: error)
         }
@@ -298,11 +358,15 @@ final class DSHBridge {
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[String: Any], Error>) in
             pending[id] = continuation
             sendRaw(envelope)
-            Task { [weak self] in
+            // Kept so a response cancels it: otherwise every answered request left one sleeping
+            // task behind (about nine at steady state with the 1.7 s session polling).
+            let timeoutTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(max(1, timeout) * 1_000_000_000))
-                guard let self, let waiter = self.pending.removeValue(forKey: id) else { return }
+                guard !Task.isCancelled, let self, let waiter = self.pending.removeValue(forKey: id) else { return }
+                self.pendingTimeouts.removeValue(forKey: id)
                 waiter.resume(throwing: BridgeError.timedOut(method))
             }
+            pendingTimeouts[id] = timeoutTask
         }
     }
 
@@ -326,6 +390,7 @@ final class DSHBridge {
 
     private func handleResponse(_ object: [String: Any]) {
         guard let replyTo = object["replyTo"] as? String, let continuation = pending.removeValue(forKey: replyTo) else { return }
+        pendingTimeouts.removeValue(forKey: replyTo)?.cancel()
         let ok = (object["ok"] as? Bool) ?? false
         if ok {
             continuation.resume(returning: (object["payload"] as? [String: Any]) ?? [:])

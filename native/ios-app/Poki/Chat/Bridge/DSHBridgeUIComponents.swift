@@ -97,15 +97,38 @@ struct DSHMarkdownBlock: Identifiable {
     let kind: Kind
 }
 
+/// Parses DSH message Markdown and keeps what it has already parsed: the view body runs on
+/// every keystroke and every 1.7 s poll, so re-parsing every visible message there is wasted
+/// work. Both caches are bounded and evict their oldest batch, like the chat answer caches.
+@MainActor
 enum DSHMarkdownParser {
-    /// Split fenced code blocks (``` ... ```) out of the raw text; everything else stays text.
+    private static let cacheLimit = 200
+    private static var blockCache: [String: [DSHMarkdownBlock]] = [:]
+    private static var blockOrder: [String] = []
+    private static var inlineCache: [String: AttributedString] = [:]
+    private static var inlineOrder: [String] = []
+
+    /// Split fenced code blocks (``` or ~~~) out of the raw text; everything else stays text.
     static func parse(_ raw: String) -> [DSHMarkdownBlock] {
+        if let cached = blockCache[raw] { return cached }
+        let blocks = split(raw)
+        if blockCache.count >= cacheLimit {
+            let drop = min(50, blockOrder.count)
+            for key in blockOrder.prefix(drop) { blockCache.removeValue(forKey: key) }
+            blockOrder.removeFirst(drop)
+        }
+        blockCache[raw] = blocks
+        blockOrder.append(raw)
+        return blocks
+    }
+
+    private static func split(_ raw: String) -> [DSHMarkdownBlock] {
         let lines = raw.components(separatedBy: "\n")
         var blocks: [DSHMarkdownBlock] = []
         var text: [String] = []
         var code: [String] = []
         var language = ""
-        var inCode = false
+        var fence: (marker: Character, count: Int)?
 
         func flushText() {
             let joined = text.joined(separator: "\n")
@@ -117,24 +140,28 @@ enum DSHMarkdownParser {
 
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                if inCode {
+            if let open = fence {
+                // Only the same fence character, at least as long, alone on its line, closes it.
+                if let marker = fenceMarker(trimmed), marker.marker == open.marker,
+                   marker.count >= open.count, trimmed.count == marker.count {
                     blocks.append(DSHMarkdownBlock(id: blocks.count, kind: .code(language: language, body: code.joined(separator: "\n"))))
                     code = []
                     language = ""
-                    inCode = false
+                    fence = nil
                 } else {
-                    flushText()
-                    inCode = true
-                    language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                    code.append(line)
                 }
-            } else if inCode {
-                code.append(line)
+                continue
+            }
+            if let marker = fenceMarker(trimmed) {
+                flushText()
+                fence = marker
+                language = String(trimmed.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
             } else {
                 text.append(line)
             }
         }
-        if inCode {
+        if fence != nil {
             blocks.append(DSHMarkdownBlock(id: blocks.count, kind: .code(language: language, body: code.joined(separator: "\n"))))
         } else {
             flushText()
@@ -145,8 +172,18 @@ enum DSHMarkdownParser {
         return blocks
     }
 
+    /// A run of at least three backticks or tildes.
+    private static func fenceMarker(_ trimmed: String) -> (marker: Character, count: Int)? {
+        guard let first = trimmed.first, first == "`" || first == "~" else { return nil }
+        let count = trimmed.prefix { $0 == first }.count
+        guard count >= 3 else { return nil }
+        return (first, count)
+    }
+
     /// Inline Markdown (bold, italic, inline code, links) while preserving plain line breaks.
     static func inline(_ raw: String, isUser: Bool) -> AttributedString {
+        let key = (isUser ? "user|" : "dsh|") + raw
+        if let cached = inlineCache[key] { return cached }
         var string = (try? AttributedString(markdown: raw, options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(raw)
         string.font = .allo(.callout)
         string.foregroundColor = Color(.label)
@@ -158,6 +195,13 @@ enum DSHMarkdownParser {
                 string[run.range].foregroundColor = isUser ? Color(.label) : Tint.blueText
             }
         }
+        if inlineCache.count >= cacheLimit {
+            let drop = min(50, inlineOrder.count)
+            for key in inlineOrder.prefix(drop) { inlineCache.removeValue(forKey: key) }
+            inlineOrder.removeFirst(drop)
+        }
+        inlineCache[key] = string
+        inlineOrder.append(key)
         return string
     }
 }
@@ -186,7 +230,8 @@ struct DSHCodeBlockView: View {
                             .font(.allo(.caption, .semibold))
                     }
                     .foregroundStyle(isUser ? Color(.label) : Tint.blueText)
-                    .padding(.vertical, 6).padding(.horizontal, 4)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -209,10 +254,15 @@ struct DSHCodeBlockView: View {
 
 /// Renders a DSH message: fenced code blocks get a monospaced surface,
 /// the rest is inline Markdown with working bold/italic/code/links.
-struct DSHMarkdownView: View {
+/// Equatable on its content, so a refresh that brings the same text does not re-parse it.
+struct DSHMarkdownView: View, Equatable {
     let text: String
     let isUser: Bool
     var onCopy: (String) -> Void = { _ in }
+
+    static func == (lhs: DSHMarkdownView, rhs: DSHMarkdownView) -> Bool {
+        lhs.text == rhs.text && lhs.isUser == rhs.isUser
+    }
 
     var body: some View {
         let blocks = DSHMarkdownParser.parse(text)
@@ -451,7 +501,7 @@ struct DSHNoticeBar: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color(.secondaryLabel))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

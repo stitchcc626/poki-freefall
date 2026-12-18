@@ -4,11 +4,6 @@
 // THIRD_PARTY_NOTICES.md.
 import SwiftUI
 
-/// Poki's brand colours, used by the app's screens.
-enum Brand {
-    static let blue = Color(red: 0x20 / 255, green: 0x84 / 255, blue: 0xFD / 255)
-}
-
 /// The website's colours (poki-site, ESP-139's token table and its final boards 01 to 05): the one
 /// table the app's screens and the Live Activity both draw with.
 enum Site {

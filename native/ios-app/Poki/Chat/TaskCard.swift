@@ -95,8 +95,8 @@ struct TaskCard: View {
                     // A tap on the row shows the steps; there is no chevron on the board.
                     Button { withAnimation(.snappy) { open = !isOpen } } label: { header.contentShape(.rect) }
                         .buttonStyle(.plain)
-                        .accessibilityValue(Text(isOpen ? "Expanded" : "Collapsed"))
-                        .accessibilityHint(Text(isOpen ? "Hides the steps" : "Shows the steps"))
+                        .accessibilityValue(Text(LocalizedStringKey(isOpen ? "Expanded" : "Collapsed")))
+                        .accessibilityHint(Text(LocalizedStringKey(isOpen ? "Hides the steps" : "Shows the steps")))
                     if isOpen {
                         VStack(alignment: .leading, spacing: 10) { details }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -130,8 +130,8 @@ struct TaskCard: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityValue(Text(isOpen ? "Expanded" : "Collapsed"))
-                    .accessibilityHint(Text(isOpen ? "Hides the steps" : "Shows the steps"))
+                    .accessibilityValue(Text(LocalizedStringKey(isOpen ? "Expanded" : "Collapsed")))
+                    .accessibilityHint(Text(LocalizedStringKey(isOpen ? "Hides the steps" : "Shows the steps")))
                     if isOpen {
                         VStack(alignment: .leading, spacing: 10) { details }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,7 +255,7 @@ struct TaskCard: View {
     /// Who asked, or folded and waiting, what it waits for.
     @ViewBuilder private var pill: some View {
         if waits, !isOpen {
-            TaskPill(text: Text(state == .yourTurn ? "Your turn" : "Needs you"), ink: Tint.amberInk, ground: Tint.amberSoft)
+            TaskPill(text: Text(LocalizedStringKey(state == .yourTurn ? "Your turn" : "Needs you")), ink: Tint.amberInk, ground: Tint.amberSoft)
         } else {
             TaskPill(text: asker.map { Text(verbatim: $0) } ?? Text("You"),
                      ink: blue ? .white : Color(.secondaryLabel), ground: blue ? .white.opacity(0.18) : Color(.tertiarySystemFill))
@@ -581,7 +581,7 @@ private struct TaskStepRow: View {
         case .done?: Text("Done")
         case .failed? where retried: Text("Done another way")
         case .failed?: Text("Failed")
-        case .current?, .waiting?: Text(stopped ? "Stopped" : "In progress")
+        case .current?, .waiting?: Text(LocalizedStringKey(stopped ? "Stopped" : "In progress"))
         case nil: Text("Upcoming")
         }
     }
@@ -655,16 +655,25 @@ struct ApprovalAskCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The countdown keeps its own width, so the question does not jump each second.
+    /// The countdown keeps its own width, so the question does not jump each second. A
+    /// TimelineView keeps it honest once it runs out: the card says so instead of sitting at 0:00.
     @ViewBuilder private var countdown: some View {
-        if let expires, expires > Date() {
-            Text(timerInterval: Date()...expires, countsDown: true)
+        if let expires {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Group {
+                    if expires > context.date {
+                        Text(timerInterval: context.date...expires, countsDown: true)
+                    } else {
+                        Text("Expired")
+                    }
+                }
                 .font(.allo(.caption, .medium)).monospacedDigit().foregroundStyle(Tint.amberInk)
                 .multilineTextAlignment(.trailing)
                 .fixedSize()
                 .padding(.horizontal, 10).frame(minHeight: 24)
                 .background(Tint.amberSoft, in: .capsule)
                 .accessibilityLabel(Text("Time left"))
+            }
         }
     }
 }

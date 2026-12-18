@@ -103,7 +103,7 @@ final class RelayClient: @unchecked Sendable {
     var silentLimit = 60.0
     var maxBackoff = 30.0
 
-    private let state = LockedBox<(running: Bool, socket: WebSocketConnection?, lastHeard: Double, describe: String, maxBody: Int, requestTimeout: Double?, inflight: [String: Task<Void, Never>])>((false, nil, 0, "not started", 4 << 20, nil, [:]))
+    private let state = LockedBox<(running: Bool, socket: WebSocketConnection?, lastHeard: Double, describe: String, maxBody: Int, requestTimeout: Double?, inflight: [String: InflightRequest])>((false, nil, 0, "not started", 4 << 20, nil, [:]))
     private var loop: Task<Void, Never>?
 
     init(baseURL: URL, host: CoreHost, factory: WebSocketFactory, handler: @escaping @Sendable (RelayRequest) async -> RelayResponse, emit: @escaping @Sendable (RelayState) -> Void) {
@@ -148,7 +148,7 @@ final class RelayClient: @unchecked Sendable {
     }
 
     func stop() {
-        let (socket, inflight) = state.update { s -> (WebSocketConnection?, [Task<Void, Never>]) in
+        let (socket, inflight) = state.update { s -> (WebSocketConnection?, [InflightRequest]) in
             s.running = false
             let r = (s.socket, Array(s.inflight.values))
             s.socket = nil
@@ -233,6 +233,10 @@ final class RelayClient: @unchecked Sendable {
                 headers[PokiCore.connectorHeader] = frame["s"]?.string
                 let answerBy = state.value.requestTimeout.map { now() + $0 }
                 let request = RelayRequest(id: id, method: frame["method"]?.string ?? "POST", headers: headers, body: frame["body"]?.string ?? "", answerBy: answerBy)
+                // Registered before the task starts: an answer that is ready at once must find
+                // its own entry to remove, or it would be judged unwanted and dropped.
+                let slot = InflightRequest()
+                state.update { $0.inflight[id] = slot }
                 let task = Task { [weak self] in
                     guard let self else { return }
                     let response = await self.handler(request)
@@ -241,7 +245,7 @@ final class RelayClient: @unchecked Sendable {
                     guard stillWanted else { self.undelivered?(request, response); return }
                     try? await socket.send(self.frame(for: response).serialized())
                 }
-                state.update { $0.inflight[id] = task }
+                slot.attach(task)
             case "consent":
                 // A sign-in from a client outside the relay's known list waits for the owner's OK.
                 guard let id = frame["id"]?.string else { continue }
@@ -267,7 +271,9 @@ final class RelayClient: @unchecked Sendable {
 
     /// A response frame, never larger than the relay takes: an oversized body becomes a JSON-RPC error.
     func frame(for response: RelayResponse) -> JSON {
-        let limit = state.value.maxBody - 1024
+        // A relay may announce a tiny max_body: keep a usable payload budget instead of a
+        // negative one that would replace even a one-line answer with an error.
+        let limit = max(1024, state.value.maxBody - 1024)
         var r = response
         if r.body.utf8.count > limit {
             r.status = 200
@@ -275,6 +281,31 @@ final class RelayClient: @unchecked Sendable {
             r.body = (["jsonrpc": "2.0", "id": .null, "error": ["code": -32603, "message": "the answer was too large for the relay"]] as JSON).serialized()
         }
         return ["t": "res", "id": .string(r.id), "status": .number(Double(r.status)), "headers": .object(r.headers.mapValues(JSON.string)), "body": .string(r.body)]
+    }
+}
+
+/// One request being answered on a connection: the task that answers it, once there is one. It is
+/// put in the connection's table before the task starts, so a fast answer always finds and removes
+/// its own entry; a cancel that arrives first is remembered and cancels the task once attached.
+final class InflightRequest: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+    private var cancelled = false
+
+    func attach(_ task: Task<Void, Never>) {
+        lock.lock()
+        self.task = task
+        let cancelled = self.cancelled
+        lock.unlock()
+        if cancelled { task.cancel() }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let task = self.task
+        lock.unlock()
+        task?.cancel()
     }
 }
 

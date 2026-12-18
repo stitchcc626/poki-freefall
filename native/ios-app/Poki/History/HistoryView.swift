@@ -84,10 +84,6 @@ struct HistoryPage: View {
     @State private var loaded = false
     @State private var asking = ""
 
-    /// What was read off the screen is behind the lock. With Screen History off the page holds only
-    /// what Poki and agents did, which the Activity Log shows openly.
-    private var locked: Bool { capture.enabled && !lock.unlocked && !Self.sample }
-
     /// `-pokiHistorySample 1` (Debug): three weeks of made-up reads, to look at the zoom.
     private static var sample: Bool {
         #if DEBUG

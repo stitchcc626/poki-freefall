@@ -41,6 +41,29 @@ final class CommandStreamTests: XCTestCase {
         XCTAssertEqual(error, .unterminatedQuote)
     }
 
+    func testANewlineInsideQuotesStaysInTheArgument() {
+        let results = CommandStreamParser.parseScript("type \"a\rb\"\ntap 1 2\n")
+        XCTAssertEqual(results.count, 2)
+        guard case .success(let first) = results[0], case .success(let second) = results[1] else { return XCTFail("expected two commands") }
+        XCTAssertEqual(first.arguments, ["a\rb"])
+        XCTAssertEqual(second.verb, "tap")
+    }
+
+    func testAnOverlongLineIsDroppedInsteadOfGrowingForever() {
+        var parser = CommandStreamParser()
+        let chunk = String(repeating: "a", count: 4096)
+        var results: [Result<FreefallCommand, CommandParseError>] = []
+        for _ in 0..<300 { results.append(contentsOf: parser.feed(chunk)) }
+        XCTAssertEqual(results.count, 1)
+        guard case .failure(let error) = results[0] else { return XCTFail("expected the oversized line to fail") }
+        XCTAssertEqual(error, .lineTooLong)
+        // The parser recovers at the next newline.
+        let after = parser.feed("\ntap 1 2\n")
+        XCTAssertEqual(after.count, 1)
+        guard case .success(let command) = after[0] else { return XCTFail("expected recovery") }
+        XCTAssertEqual(command.verb, "tap")
+    }
+
     func testCanonicalQuotesArgumentsThatNeedIt() {
         let command = FreefallCommand(sequence: 0, verb: "type", arguments: ["hello world"], raw: "")
         XCTAssertEqual(command.canonical, "type \"hello world\"")

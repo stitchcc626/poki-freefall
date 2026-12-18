@@ -44,9 +44,13 @@ final class PerformanceContractTests: XCTestCase {
         XCTAssertEqual(try JSON.parse("true"), .bool(true))
         XCTAssertEqual(try JSON.parse("null"), .null)
 
-        // Non-finite numbers fall back to "null" matching JSONEncoder failure fallback.
-        XCTAssertEqual(JSON.number(.infinity).serialized(), "null")
-        XCTAssertEqual(JSON.number(.nan).serialized(), "null")
+        // Non-finite numbers never turn into "null": the error is explicit, and encoded() throws.
+        let infinity = JSON.number(.infinity)
+        XCTAssertNotEqual(infinity.serialized(), "null")
+        XCTAssertThrowsError(try infinity.encoded()) { error in
+            XCTAssertEqual((error as? JSONValueError)?.value, "infinity")
+        }
+        XCTAssertEqual(try JSON.parse(infinity.data())["error"]?["code"]?.string, "invalid_json_value")
     }
 
     func testFlattenXMLFastMatchesFoundationOnEntitiesNestedTreeAndFallbacks() throws {

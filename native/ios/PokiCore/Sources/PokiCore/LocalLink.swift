@@ -136,7 +136,7 @@ final class LocalLink: @unchecked Sendable {
     func serve(_ socket: WebSocketConnection, transport: LocalTransport) async {
         defer { socket.close(code: 1000, reason: "") }
         guard let client = try? await handshake(socket, transport: transport) else { return }
-        let inflight = LockedBox<[String: Task<Void, Never>]>([:])
+        let inflight = LockedBox<[String: InflightRequest]>([:])
         let lastHeard = LockedBox(now())
         let watchdog = Task { [silentLimit] in
             while !Task.isCancelled {
@@ -163,12 +163,16 @@ final class LocalLink: @unchecked Sendable {
                 headers[PokiCore.transportHeader] = transport.rawValue
                 let request = RelayRequest(id: id, method: frame["method"]?.string ?? "POST", headers: headers, body: frame["body"]?.string ?? "")
                 let handler = self.handler
+                // Registered before the task starts (as on the relay): an answer ready at once
+                // must find its entry to remove instead of being taken for an unwanted one.
+                let slot = InflightRequest()
+                inflight.update { $0[id] = slot }
                 let task = Task {
                     let response = await handler(request)
                     guard inflight.update({ $0.removeValue(forKey: id) != nil }), !Task.isCancelled else { return }
                     try? await socket.send(Self.frame(for: response).serialized())
                 }
-                inflight.update { $0[id] = task }
+                slot.attach(task)
             case "cancel":
                 if let id = frame["id"]?.string { inflight.update { $0.removeValue(forKey: id) }?.cancel() }
             case "close":

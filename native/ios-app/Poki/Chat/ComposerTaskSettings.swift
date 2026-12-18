@@ -127,9 +127,9 @@ struct ComposerTaskSettings: View {
 
     private var freefallOptions: some View {
         Section {
-            Toggle("Approval interception (审批拦截)", isOn: Binding(get: { model.approvalMode != .off }, set: { model.approvalMode = $0 ? .confirm : .off }))
+            Toggle("Approval interception", isOn: Binding(get: { model.approvalMode != .off }, set: { model.approvalMode = $0 ? .confirm : .off }))
                 .accessibilityIdentifier("composer.freefall.approvalInterception")
-            Toggle("Freefall Unrestricted Mode (破甲)", isOn: $freefallUnrestricted)
+            Toggle("Freefall Unrestricted Mode", isOn: $freefallUnrestricted)
                 .accessibilityIdentifier("composer.freefall.unrestricted")
             NavigationLink {
                 FreefallPromptEditorView()

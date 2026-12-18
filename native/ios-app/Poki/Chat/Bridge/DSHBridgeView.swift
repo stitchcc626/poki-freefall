@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -12,7 +13,8 @@ struct DSHBridgeView: View {
     @Environment(ChatModel.self) private var chat
     @Environment(\.dismiss) private var dismiss
     @State private var bridge = DSHBridge.shared
-    @State private var draft = ""
+    /// Kept by the scene, not by the view: switching shell tabs removes this view from the tree.
+    @SceneStorage("dsh.composer.draft") private var draft = ""
     @State private var sending = false
     @State private var pendingMessage: PendingDSHMessage?
     @State private var sendError: String?
@@ -299,10 +301,6 @@ struct DSHBridgeView: View {
         visibleMessages.filter { $0.role.lowercased() != "tool" }
     }
 
-    private var toolMessages: [DSHBridge.DSHMessage] {
-        visibleMessages.filter { $0.role.lowercased() == "tool" }
-    }
-
     /// Conversation items in order: consecutive tool messages collapse into one group that stays
     /// at the position of the turn it belongs to.
     private var displayItems: [DSHDisplayItem] {
@@ -405,11 +403,19 @@ struct DSHBridgeView: View {
     }
 
     private func serverContains(_ pending: PendingDSHMessage) -> Bool {
-        let text = pending.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let full = pending.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstLine = pending.text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .first.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
         return visibleMessages.contains { message in
             guard message.role == "user" else { return false }
-            guard message.text.trimmingCharacters(in: .whitespacesAndNewlines) == text else { return false }
-            let time = message.time ?? .distantPast
+            let body = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The echo may drop the attachment lines or add its own, so compare the first line too.
+            let same = body == full
+                || (!firstLine.isEmpty && (body == firstLine || body.hasPrefix(firstLine + "\n")))
+            guard same else { return false }
+            // A message without a time can still be the echo; the text match is all we have.
+            guard let time = message.time else { return true }
             return time >= pending.startedAt.addingTimeInterval(-8)
         }
     }
@@ -601,6 +607,7 @@ struct DSHBridgeView: View {
             }
             if isCard {
                 DSHMarkdownView(text: message.text, isUser: false, onCopy: copyCode)
+                    .equatable()
                     .textSelection(.enabled)
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -613,6 +620,7 @@ struct DSHBridgeView: View {
                 HStack(spacing: 0) {
                     Spacer(minLength: 48)
                     DSHMarkdownView(text: message.text, isUser: true, onCopy: copyCode)
+                        .equatable()
                         .textSelection(.enabled)
                         .padding(.horizontal, 14).padding(.vertical, 11)
                         .background(Tint.blueSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -623,6 +631,7 @@ struct DSHBridgeView: View {
                 }
             } else {
                 DSHMarkdownView(text: message.text, isUser: false, onCopy: copyCode)
+                    .equatable()
                     .textSelection(.enabled)
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -986,10 +995,28 @@ struct DSHBridgeView: View {
                     .submitLabel(.send)
                     .onSubmit { sendDraft() }
                     .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.trailing, 32)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
                             .strokeBorder(inputFocused ? Tint.blue : Color(.separator).opacity(0.35), lineWidth: inputFocused ? 1.5 : 0.5)
+                    }
+                    .overlay(alignment: .trailing) {
+                        if !draft.isEmpty {
+                            Button {
+                                draft = ""
+                                inputFocused = true
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(Color(.tertiaryLabel))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(verbatim: AppLocalization.text(LocalizedStringResource("Clear text"))))
+                            .accessibilityIdentifier("dsh.detail.clear")
+                        }
                     }
                     .accessibilityIdentifier("dsh.detail.input")
                 if selectedIsRunning {
@@ -1074,17 +1101,18 @@ struct DSHBridgeView: View {
         return nil
     }
 
-    private func compressedJPEG(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat) -> Data? {
-        let size = image.size
-        guard size.width > 0, size.height > 0 else { return nil }
-        let scale = min(1, maxDimension / max(size.width, size.height))
-        let target = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: target, format: format)
-        let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
-        return resized.jpegData(compressionQuality: quality)
+    /// Decodes a photo straight at thumbnail size and re-encodes it as JPEG. Static, so it can
+    /// run on a background executor without touching view state.
+    private static func thumbnailJPEG(_ data: Data, maxDimension: CGFloat, quality: CGFloat) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxDimension),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image).jpegData(compressionQuality: quality)
     }
 
     private func addAttachment(name: String, mediaType: String, data: Data) {
@@ -1111,10 +1139,17 @@ struct DSHBridgeView: View {
         attachmentError = nil
     }
 
+    @MainActor
     private func loadFile(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else {
+        // Check the size before reading: a huge file would be loaded into memory only to be
+        // rejected at 5 MB afterwards, and the app can be killed for that spike.
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > maxFileBytes {
+            attachmentError = AppLocalization.text(LocalizedStringResource("Files must be 5 MB or smaller."))
+            return
+        }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             attachmentError = AppLocalization.text(LocalizedStringResource("Could not read the selected file."))
             return
         }
@@ -1122,15 +1157,21 @@ struct DSHBridgeView: View {
         addAttachment(name: url.lastPathComponent, mediaType: type, data: data)
     }
 
+    @MainActor
     private func loadPhotos(_ items: [PhotosPickerItem]) async {
         readingAttachments = true
         defer { readingAttachments = false }
         for (index, item) in items.enumerated() {
             do {
                 guard let original = try await item.loadTransferable(type: Data.self) else { continue }
+                // Decode and re-encode off the main actor: a full-size photo is megabytes of work
+                // that would otherwise stall typing and scrolling.
+                let jpeg = await Task.detached(priority: .userInitiated) {
+                    Self.thumbnailJPEG(original, maxDimension: 1600, quality: 0.72)
+                }.value
                 var data = original
                 var mediaType = item.supportedContentTypes.first?.preferredMIMEType ?? "image/jpeg"
-                if let image = UIImage(data: original), let jpeg = compressedJPEG(image, maxDimension: 1600, quality: 0.72) {
+                if let jpeg {
                     data = jpeg
                     mediaType = "image/jpeg"
                 }
@@ -1143,6 +1184,7 @@ struct DSHBridgeView: View {
         }
     }
 
+    @MainActor
     private func sendDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = pendingFiles

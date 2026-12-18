@@ -34,7 +34,7 @@ settings:
     POKI_BUNDLE_ID: nz.zheha.pokifreefall
     POKI_APP_GROUP: group.nz.zheha.pokifreefall
     POKI_DISPLAY_NAME: PokiFreeFall
-    MARKETING_VERSION: "3.2"
+    MARKETING_VERSION: "3.5"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     # iPhone and iPad; on iPad (windows, Stage Manager) and on the iPhone Duo's inner display Poki
@@ -42,6 +42,16 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     DEBUG_INFORMATION_FORMAT: dwarf
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # Strip the shipped product (RED-01). The external IPA is built from the Debug
+    # configuration, which keeps every symbol by default: the 3.1 binary carried
+    # 1,556,069 symbols and an 80 MB string table in __LINKEDIT (112.4 MB of 232.5 MB).
+    # Stripping leaves the code segments alone and drops that table (estimated IPA
+    # -13.5 MB). Release is stripped by Xcode's defaults already; these make it
+    # explicit for every configuration and both projects. Keep a dSYM or the
+    # unstripped binary if crashes need symbolising (DEBUG_INFORMATION_FORMAT is
+    # dwarf, so none is produced today).
+    STRIP_INSTALLED_PRODUCT: YES
+    DEPLOYMENT_POSTPROCESSING: YES
 targets:
   Poki:
     type: application

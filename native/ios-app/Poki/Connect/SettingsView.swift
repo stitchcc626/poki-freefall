@@ -161,9 +161,9 @@ struct SettingsHome: View {
                 .settingsHeader()
             } footer: {
                 Group {
-                    Text(model.automationPath == .inProcess
+                    Text(LocalizedStringKey(model.automationPath == .inProcess
                          ? "iOS shows the automation banner only while Poki’s automation session is open. Poki opens it when an agent asks and closes it when idle. Memory stores skills and notes shared across agents."
-                         : "Memory stores skills and notes shared across agents. Diagnostics: logs, checks, background hold, addresses, and Live Activity preview.")
+                         : "Memory stores skills and notes shared across agents. Diagnostics: logs, checks, background hold, addresses, and Live Activity preview."))
                 }
                 .settingsFooter()
             }
@@ -288,7 +288,7 @@ struct ConnectorDetail: View {
                 }
                 Text(verbatim: url.replacingOccurrences(of: secret.secret, with: "••••••"))
                     .font(.footnote.monospaced()).foregroundStyle(Color(.secondaryLabel)).textSelection(.disabled)
-                Button(copied ? "Copied" : "Copy Address", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                Button(LocalizedStringKey(copied ? "Copied" : "Copy Address"), systemImage: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = url
                     copied = true
                 }

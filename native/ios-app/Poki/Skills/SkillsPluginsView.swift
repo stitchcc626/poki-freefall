@@ -388,7 +388,7 @@ struct SkillEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(Text(isCreate ? "New Skill" : "Edit Skill"))
+            .navigationTitle(Text(LocalizedStringKey(isCreate ? "New Skill" : "Edit Skill")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -911,7 +911,7 @@ struct InstallURLSheet: View {
                     }
                 }
             }
-            .navigationTitle(Text(kind == .skill ? "Install Skill from URL" : "Install Plugin from URL"))
+            .navigationTitle(Text(LocalizedStringKey(kind == .skill ? "Install Skill from URL" : "Install Plugin from URL")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

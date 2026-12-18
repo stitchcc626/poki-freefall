@@ -285,7 +285,7 @@ private struct BrowserInstructionBanner: View {
                         copied = false
                     }
                 } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(LocalizedStringKey(copied ? "Copied" : "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.allo(.caption, .medium))
                 }
                 .buttonStyle(.bordered)

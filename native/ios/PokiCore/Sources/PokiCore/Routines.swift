@@ -237,8 +237,6 @@ public struct SkillStop: Codable, Equatable, Sendable {
     }
 }
 
-public typealias RoutineStop = SkillStop
-
 public struct Skill: Codable, Equatable, Sendable {
     public var name: String
     public var description: String
@@ -481,8 +479,6 @@ public struct SkillRunLog: Codable, Equatable, Sendable {
         try c.encodeIfPresent(fixes, forKey: .fixes)
     }
 }
-
-public typealias RoutineRunLog = SkillRunLog
 
 /// The file: skills, memory pages and the latest runs. Reads both v1 (`routines`) and v2 (`skills`),
 /// and a file from before pages (a flat `notes` list), whose notes become the lines of their pages.

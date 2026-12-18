@@ -322,7 +322,7 @@ private struct AccountDetail: View {
             Section {
                 LabeledContent("Type", value: provider.name)
                 LabeledContent("Connection", value: ModelAccounts.method(provider))
-                Button(provider.signsIn ? "Sign In Again" : "Replace Key") {
+                Button(LocalizedStringKey(provider.signsIn ? "Sign In Again" : "Replace Key")) {
                     if provider.signsIn { signingIn = true } else { editing = true }
                 }
             }
@@ -358,7 +358,7 @@ private struct AccountDetail: View {
             }
 
             Section {
-                Button(provider.signsIn ? "Sign Out" : "Delete Provider", role: .destructive) {
+                Button(LocalizedStringKey(provider.signsIn ? "Sign Out" : "Delete Provider"), role: .destructive) {
                     if provider.signsIn {
                         signingOut = true
                         Task {
@@ -610,7 +610,7 @@ struct KeyEntry: View {
                     Section {
                         Button(action: fetchModels) {
                             HStack {
-                                Text(discovery.loading ? "Reading the Model List…" : "Fetch Model List")
+                                Text(LocalizedStringKey(discovery.loading ? "Reading the Model List…" : "Fetch Model List"))
                                 Spacer()
                                 if discovery.loading { ProgressView() }
                             }
@@ -633,7 +633,7 @@ struct KeyEntry: View {
                     Section {
                         Button(action: test) {
                             HStack {
-                                Text(testing ? "Testing…" : "Test Connection")
+                                Text(LocalizedStringKey(testing ? "Testing…" : "Test Connection"))
                                 Spacer()
                                 if testing { ProgressView() }
                             }
@@ -668,7 +668,7 @@ struct KeyEntry: View {
                 CustomModelPicker(models: discovery.models, selection: $modelID)
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(saved ? "Done" : "Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(LocalizedStringKey(saved ? "Done" : "Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave || testing) }
             }
         }
@@ -698,6 +698,7 @@ struct KeyEntry: View {
         check(testKey, closeIfPassed: false)
     }
 
+    @MainActor
     private func check(_ key: String, closeIfPassed: Bool) {
         connectionTest?.cancel()
         testing = true

@@ -408,26 +408,6 @@ enum AppPickerCatalog {
         return nil
     }
 
-    /// Builds an `AttributedString` highlighting the matched prefix in Poki light blue.
-    static func highlightedText(
-        _ text: String,
-        query: String,
-        baseColor: Color,
-        highlightColor: Color,
-        baseFont: Font,
-        highlightFont: Font
-    ) -> AttributedString {
-        var attributed = AttributedString(text)
-        attributed.foregroundColor = baseColor
-        attributed.font = baseFont
-        if let range = highlightRange(in: text, query: query),
-           let attrRange = Range(range, in: attributed) {
-            attributed[attrRange].foregroundColor = highlightColor
-            attributed[attrRange].font = highlightFont
-        }
-        return attributed
-    }
-
     /// Inserts an app name into `text`, replacing a trailing mention trigger or inserting at `cursorUTF16`,
     /// always appending a trailing space and returning the resulting text and caret UTF-16 offset.
     static func insertApp(

@@ -198,7 +198,7 @@ struct ConnectorDetailView: View {
                         Task { await add(connector) }
                     } label: {
                         HStack {
-                            Label(accounts.isEmpty ? "Add Account" : "Add Another Account", systemImage: "plus")
+                            Label(LocalizedStringKey(accounts.isEmpty ? "Add Account" : "Add Another Account"), systemImage: "plus")
                             Spacer()
                             if working { ProgressView() }
                         }

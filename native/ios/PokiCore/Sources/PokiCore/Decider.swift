@@ -2,6 +2,11 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 // A decision model answers a question that has fixed answers, in one short call: state in, one of the
 // listed options out, with a probability for each. It writes no text, so it cannot name an element
@@ -199,10 +204,46 @@ public struct DeciderSettings: Sendable, Equatable, Codable {
         case .custom:
             guard let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)), let host = url.host, !host.isEmpty else { return nil }
             if url.scheme == "https" { return url }
-            let local = host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local") || host.hasPrefix("10.") || host.hasPrefix("192.168.")
-                || host.hasPrefix("100.") || (host.hasPrefix("172.") && (16...31).contains(Int(host.split(separator: ".").dropFirst().first ?? "") ?? 0))
-            return url.scheme == "http" && local ? url : nil
+            return url.scheme == "http" && Self.isLocalAddress(host) ? url : nil
         }
+    }
+
+    /// Whether an address is this phone or a private network: the only places plain http may go.
+    /// Judged on the parsed address, never on how the name starts: `10.evil.com` is not 10.0.0.0/8.
+    /// Names are not resolved: anything but localhost or a .local name must be a literal address.
+    static func isLocalAddress(_ host: String) -> Bool {
+        var name = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if name.hasPrefix("["), name.hasSuffix("]") { name = String(name.dropFirst().dropLast()) }
+        if let zone = name.firstIndex(of: "%") { name = String(name[..<zone]) }   // fe80::1%en0
+        if name == "localhost" || name.hasSuffix(".local") { return true }
+        var v4 = in_addr()
+        if inet_pton(AF_INET, name, &v4) == 1 {
+            let bytes = withUnsafeBytes(of: &v4) { Array($0) }
+            return bytes.count == 4 && isPrivateIPv4(bytes[0], bytes[1], bytes[2], bytes[3])
+        }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, name, &v6) == 1 {
+            let bytes = withUnsafeBytes(of: &v6) { Array($0) }
+            guard bytes.count == 16 else { return false }
+            if bytes[0..<15].allSatisfy({ $0 == 0 }) && bytes[15] == 1 { return true }    // ::1
+            if bytes.allSatisfy({ $0 == 0 }) { return true }                              // ::
+            if bytes[0] == 0xfe && bytes[1] & 0xc0 == 0x80 { return true }                // fe80::/10
+            if bytes[0] & 0xfe == 0xfc { return true }                                    // fc00::/7
+            if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xff, bytes[11] == 0xff { // ::ffff:a.b.c.d
+                return isPrivateIPv4(bytes[12], bytes[13], bytes[14], bytes[15])
+            }
+            return false
+        }
+        return false
+    }
+
+    private static func isPrivateIPv4(_ a: UInt8, _ b: UInt8, _ c: UInt8, _ d: UInt8) -> Bool {
+        if a == 10 || a == 127 { return true }                      // 10/8, 127/8
+        if a == 172 && (16...31).contains(Int(b)) { return true }   // 172.16/12
+        if a == 192 && b == 168 { return true }                     // 192.168/16
+        if a == 100 && (64...127).contains(Int(b)) { return true }  // 100.64/10 (CGNAT, Tailscale)
+        if a == 169 && b == 254 { return true }                     // 169.254/16 link-local
+        return a == 0 && b == 0 && c == 0 && d == 0                 // 0.0.0.0
     }
 
     /// A decider for these settings and this token; nil while they are incomplete. With a

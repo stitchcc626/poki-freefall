@@ -16,7 +16,7 @@ struct DiagnosticsView: View {
             Section {
                 if let loop = loopbackInterface(addresses) {
                     Text(verbatim: "\(loop.interface)  \(loop.address)").font(.body.monospaced().weight(.semibold))
-                    Text(loop.ipv6.isEmpty ? "No IPv6 on this interface" : "IPv6 present, \(loop.ipv6.joined(separator: ", "))")
+                    Text(LocalizedStringKey(loop.ipv6.isEmpty ? "No IPv6 on this interface" : "IPv6 present, \(loop.ipv6.joined(separator: ", "))"))
                         .font(.footnote.monospaced()).foregroundStyle(loop.ipv6.isEmpty ? Color.secondary : Color.red)
                 } else {
                     Text("No interface has a 10.7.0.x address. Check that your proxy app is on and its loopback module is enabled.")
@@ -44,7 +44,7 @@ struct DiagnosticsView: View {
                     }
                     .textSelection(.enabled)
                 }
-                Button(running ? "Running…" : "Run Checks") { Task { await run() } }.disabled(running)
+                Button(LocalizedStringKey(running ? "Running…" : "Run Checks")) { Task { await run() } }.disabled(running)
             } header: {
                 Group {
      Text("Checks") 

@@ -459,7 +459,7 @@ final class Approvals: @unchecked Sendable {
         case discardAll
         case resolve(id: String, approved: Bool)
         case consumeGrant(scope: ApprovalScope, workspaceSession: String?)
-        case registerWaiter(id: String, token: UUID, continuation: CheckedContinuation<Decision?, Never>, cancelled: Bool)
+        case registerWaiter(id: String, token: UUID, continuation: CheckedContinuation<Decision?, Never>)
         case cancelWaiter(id: String, token: UUID)
     }
 
@@ -607,10 +607,13 @@ final class Approvals: @unchecked Sendable {
                 effects.consumed = approval
             }
 
-        case .registerWaiter(let id, let token, let continuation, let cancelled):
+        case .registerWaiter(let id, let token, let continuation):
             switch state {
             case .pending(let approval, var waiters) where approval.id == id:
-                if cancelled {
+                // Read under the lock: a cancellation that lands after this check is delivered by
+                // cancelWaiter, which waits for this same lock. Checking outside could miss it and
+                // leave the caller waiting for the whole approval lifetime.
+                if Task.isCancelled {
                     effects.immediate = (continuation, nil)
                 } else {
                     waiters[token] = continuation
@@ -706,13 +709,18 @@ final class Approvals: @unchecked Sendable {
 
     func wait(id: String, seconds: Double) async -> Decision? {
         let token = UUID()
+        let timer = LockedBox<Task<Void, Never>?>(nil)
+        defer { timer.value?.cancel() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Decision?, Never>) in
-                apply(.registerWaiter(id: id, token: token, continuation: continuation, cancelled: Task.isCancelled))
-                Task {
+                apply(.registerWaiter(id: id, token: token, continuation: continuation))
+                let task = Task {
                     await sleep(seconds: seconds)
                     self.apply(.cancelWaiter(id: id, token: token))
                 }
+                timer.value = task
+                // The cancel handler may have answered before the timer was stored.
+                if Task.isCancelled { task.cancel() }
             }
         } onCancel: {
             apply(.cancelWaiter(id: id, token: token))

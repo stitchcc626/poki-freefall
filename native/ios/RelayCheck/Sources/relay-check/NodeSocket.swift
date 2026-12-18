@@ -16,8 +16,17 @@ final class NodeSocketFactory: WebSocketFactory, @unchecked Sendable {
         process.standardOutput = output
         try process.run()
         let socket = NodeSocket(process: process, input: input.fileHandleForWriting, output: output.fileHandleForReading)
-        let opened = try await socket.receive()
-        guard opened == "\u{0}open" else { throw NSError(domain: "ws-bridge", code: 1, userInfo: [NSLocalizedDescriptionKey: opened]) }
+        let opened: String
+        do {
+            opened = try await socket.receive()
+        } catch {
+            socket.close(code: 1002, reason: "handshake failed")
+            throw error
+        }
+        guard opened == "\u{0}open" else {
+            socket.close(code: 1002, reason: opened)
+            throw NSError(domain: "ws-bridge", code: 1, userInfo: [NSLocalizedDescriptionKey: opened])
+        }
         return socket
     }
 }
@@ -41,37 +50,55 @@ final class NodeSocket: WebSocketConnection, @unchecked Sendable {
         guard let line = await lines.next() else { throw NSError(domain: "ws-bridge", code: 2, userInfo: [NSLocalizedDescriptionKey: "closed"]) }
         return try JSONDecoder().decode(String.self, from: Data(line.utf8))
     }
-    func close(code: Int, reason: String) { if process.isRunning { process.terminate() } }
+    func close(code: Int, reason: String) {
+        // Do not leave the child behind, and do not block forever on one that ignores SIGTERM.
+        if process.isRunning { process.terminate() }
+        let deadline = Date().addingTimeInterval(2)
+        while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+        if process.isRunning { process.interrupt() }
+        lines.finish()
+        try? input.close()
+    }
 }
 
-/// Lines from the child, handed to one waiting reader at a time.
+/// Lines from the child, handed to waiting readers in the order they asked.
 final class LinesBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var buffer = Data(), ready: [String] = [], waiter: CheckedContinuation<String?, Never>?, done = false
+    private var buffer = Data(), ready: [String] = [], waiters: [CheckedContinuation<String?, Never>] = [], done = false
     func add(_ data: Data) {
+        var resume: [(CheckedContinuation<String?, Never>, String?)] = []
         lock.lock()
-        buffer.append(data)
-        while let newline = buffer.firstIndex(of: 10) {
-            ready.append(String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self))
-            buffer.removeSubrange(buffer.startIndex...newline)
+        if !done {
+            buffer.append(data)
+            while let newline = buffer.firstIndex(of: 10) {
+                ready.append(String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self))
+                buffer.removeSubrange(buffer.startIndex...newline)
+            }
+            // Every complete line goes to the oldest waiting reader, never to one slot that a
+            // second concurrent receive() could overwrite.
+            while !ready.isEmpty, !waiters.isEmpty { resume.append((waiters.removeFirst(), ready.removeFirst())) }
         }
-        let (w, line) = take()
         lock.unlock()
-        if let w { w.resume(returning: line) }
+        for (c, line) in resume { c.resume(returning: line) }
     }
-    func finish() { lock.lock(); done = true; let (w, line) = take(); lock.unlock(); w?.resume(returning: line) }
-    private func take() -> (CheckedContinuation<String?, Never>?, String?) {
-        guard let w = waiter, !ready.isEmpty || done else { return (nil, nil) }
-        waiter = nil
-        return (w, ready.isEmpty ? nil : ready.removeFirst())
+    func finish() {
+        var resume: [(CheckedContinuation<String?, Never>, String?)] = []
+        lock.lock()
+        done = true
+        while !waiters.isEmpty { resume.append((waiters.removeFirst(), ready.isEmpty ? nil : ready.removeFirst())) }
+        lock.unlock()
+        for (c, line) in resume { c.resume(returning: line) }
     }
     func next() async -> String? {
         await withCheckedContinuation { c in
+            var decided = false
+            var line: String?
             lock.lock()
-            if !ready.isEmpty { let l = ready.removeFirst(); lock.unlock(); c.resume(returning: l); return }
-            if done { lock.unlock(); c.resume(returning: nil); return }
-            waiter = c
+            if !ready.isEmpty { line = ready.removeFirst(); decided = true }
+            else if done { decided = true }
+            else { waiters.append(c) }
             lock.unlock()
+            if decided { c.resume(returning: line) }
         }
     }
 }

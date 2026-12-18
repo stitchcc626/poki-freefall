@@ -48,9 +48,9 @@ struct AccountPage: View {
                 }
             } footer: {
                 Group {
-                    Text(signer.status?.keeps_password == true
+                    Text(LocalizedStringKey(signer.status?.keeps_password == true
                          ? "Poki keeps the password in this iPhone’s Keychain to sign itself again every week."
-                         : "Poki signs in again when its signing is due, and asks you for the password then.")
+                         : "Poki signs in again when its signing is due, and asks you for the password then."))
                 }
                 .settingsFooter()
             }

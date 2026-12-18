@@ -89,16 +89,75 @@ public actor FastSlowRouter {
     private static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000.0 }
 
     /// Races the operation against a timer; the operation's own failure counts as no answer.
+    /// The operation is cancelled at the deadline but never waited for: a task group waits for
+    /// every child, so an operation that ignores cancellation would hold the caller past the
+    /// timeout and delay the fallback to the planner.
     static func withTimeout<T: Sendable>(_ ms: Int, _ operation: @escaping @Sendable () async throws -> T) async -> T? {
-        await withTaskGroup(of: T?.self) { group in
-            group.addTask { try? await operation() }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(max(1, ms)) * 1_000_000)
-                return nil
+        let race = TimeoutRace<T>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+                race.begin(continuation)
+                // Cancelled before the race started: the handler below already ran and found
+                // nothing to resume, so answer here instead of waiting out the timeout.
+                if Task.isCancelled { race.finish(nil); return }
+                let work = Task {
+                    let answer = try? await operation()
+                    race.finish(answer)
+                }
+                race.attach(work: work)
+                let timer = Task {
+                    try? await Task.sleep(nanoseconds: UInt64(max(1, ms)) * 1_000_000)
+                    race.finish(nil)
+                }
+                race.attach(timer: timer)
             }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+        } onCancel: {
+            race.finish(nil)
         }
+    }
+}
+
+/// One race between an operation and its timer: whichever answers first resumes the caller, and
+/// the other is cancelled. The caller's continuation is resumed exactly once.
+private final class TimeoutRace<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T?, Never>?
+    private var work: Task<Void, Never>?
+    private var timer: Task<Void, Never>?
+    private var finished = false
+
+    func begin(_ continuation: CheckedContinuation<T?, Never>) {
+        lock.lock(); self.continuation = continuation; lock.unlock()
+    }
+
+    func attach(work task: Task<Void, Never>) {
+        lock.lock()
+        work = task
+        let done = finished
+        lock.unlock()
+        // The race may have ended between the task starting and this call: stop it then.
+        if done { task.cancel() }
+    }
+
+    func attach(timer task: Task<Void, Never>) {
+        lock.lock()
+        timer = task
+        let done = finished
+        lock.unlock()
+        if done { task.cancel() }
+    }
+
+    @discardableResult
+    func finish(_ value: T?) -> Bool {
+        lock.lock()
+        guard !finished, let continuation else { lock.unlock(); return false }
+        finished = true
+        self.continuation = nil
+        let (work, timer) = (self.work, self.timer)
+        lock.unlock()
+        continuation.resume(returning: value)
+        work?.cancel()
+        timer?.cancel()
+        return true
     }
 }

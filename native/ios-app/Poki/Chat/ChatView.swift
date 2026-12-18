@@ -1960,7 +1960,7 @@ struct ComposerInputView: View {
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("composer")) } action: { fieldFrame = $0 }
                             .overlay(alignment: .topLeading) {
                                 if input.isEmpty {
-                                    Text(dictation.on ? "Listening…" : answering ? "Type another answer" : attachments.isEmpty ? "Message Poki" : "Add a message")
+                                    Text(LocalizedStringKey(dictation.on ? "Listening…" : answering ? "Type another answer" : attachments.isEmpty ? "Message Poki" : "Add a message"))
                                         .foregroundStyle(Tint.homePlaceholder).lineLimit(1)
                                         .padding(.top, 6)
                                         .overlay(alignment: .leading) {
@@ -2558,10 +2558,10 @@ struct ComposerInputView: View {
                 .contentShape(.interaction, Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(running ? "Stop" : canSend ? "Send" : "Talk with Poki"))
+        .accessibilityLabel(Text(LocalizedStringKey(running ? "Stop" : canSend ? "Send" : "Talk with Poki")))
         .accessibilityIdentifier("\(controlIdentifierPrefix).main")
         .accessibilityShowsLargeContentViewer {
-            Label(running ? "Stop" : canSend ? "Send" : "Talk with Poki",
+            Label(LocalizedStringKey(running ? "Stop" : canSend ? "Send" : "Talk with Poki"),
                   systemImage: running ? "stop.fill" : canSend ? "arrow.up" : "waveform")
         }
         .contextMenu {

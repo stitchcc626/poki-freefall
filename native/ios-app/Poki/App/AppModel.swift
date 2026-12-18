@@ -1480,35 +1480,6 @@ final class AppModel {
         wakeRunner(asked: why)
     }
 
-    /// Turned on again after a session of this launch was closed: Poki starts over as a new process
-    /// (the only way to a session that reads the screen) and comes back on by itself. A notice reopens
-    /// it; `wantsOn` turns it on when it does.
-    /// Off by hand, in-process: Poki leaves for the Home Screen and exits, so the next turn-on is a
-    /// fresh launch whose session can read the screen; the notice brings the owner back.
-    private func exitAfterStop() {
-        guard !Self.onSimulator, !sessionOn, !exitingAfterStop else { return }
-        exitingAfterStop = true
-        log.add("session", "turned off: Poki exits, and opening it again starts the next task")
-        let content = UNMutableNotificationContent()
-        content.title = AppLocalization.text(LocalizedStringResource("Open Poki Again to Start Another Task"))
-        content.body = AppLocalization.text(LocalizedStringResource("Poki closed after you stopped it. Open it to turn it on again."))
-        content.interruptionLevel = .timeSensitive
-        content.userInfo = ["poki_link": "poki://chat"]
-        content.sound = .default
-        // Shown at once (the delegate shows banners while Poki is open too); Poki leaves only after
-        // iOS has taken the notification, so an exit cannot drop it.
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nz.zheha.poki.stopped", content: content, trigger: nil)) { error in
-            Task { @MainActor [weak self] in
-                self?.log.add("session", error.map { "the reopen notice was not posted: \($0.localizedDescription)" } ?? "reopen notice posted")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                    UIApplication.shared.perform(NSSelectorFromString("suspend"))
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
-                }
-            }
-        }
-    }
-    private var exitingAfterStop = false
-
     /// The note before Poki exits to turn on again (Continue exits).
     var relaunchNotice = false
     func continueRelaunch() {

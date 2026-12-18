@@ -22,27 +22,51 @@ final class ResumeOnce<T>: @unchecked Sendable {
         pending.resume(with: result)
         return true
     }
+    /// Whether an answer was already delivered. Work can finish before its timer is stored.
+    var isResumed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return continuation == nil
+    }
 }
 
 /// Runs `operation` and answers after at most `seconds`, whatever the operation does. The operation
 /// runs in a task of its own and is cancelled at the deadline, but never waited for: an operation
 /// that ignores cancellation cannot hold the caller (a task group would wait for it).
 func withDeadline<T: Sendable>(_ seconds: Double, _ what: String, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
-    let holder = LockedBox<(ResumeOnce<T>, Task<Void, Never>)?>(nil)
+    typealias Entry = (once: ResumeOnce<T>, work: Task<Void, Never>, timer: Task<Void, Never>)
+    let holder = LockedBox<Entry?>(nil)
     return try await withTaskCancellationHandler {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
             let once = ResumeOnce(continuation)
+            // A call that is already cancelled must not start work and sit out the whole deadline.
+            if Task.isCancelled {
+                once.resume(.failure(CancellationError()))
+                return
+            }
             let work = Task {
                 do { once.resume(.success(try await operation())) } catch { once.resume(.failure(error)) }
+                holder.value?.timer.cancel()
             }
-            holder.value = (once, work)
-            Task {
+            let timer = Task {
                 try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1e9))
                 if once.resume(.failure(DeadlineExceeded(what: what, seconds: seconds))) { work.cancel() }
             }
+            holder.value = (once, work, timer)
+            // The work may have finished before the entry existed (then the timer is pointless),
+            // and a cancellation may have arrived between the check above and this store.
+            if once.isResumed {
+                timer.cancel()
+            } else if Task.isCancelled {
+                timer.cancel()
+                if once.resume(.failure(CancellationError())) { work.cancel() }
+            }
         }
     } onCancel: {
-        if let (once, work) = holder.value, once.resume(.failure(CancellationError())) { work.cancel() }
+        if let entry = holder.value {
+            entry.timer.cancel()
+            if entry.once.resume(.failure(CancellationError())) { entry.work.cancel() }
+        }
     }
 }
 

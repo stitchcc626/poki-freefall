@@ -207,15 +207,3 @@ struct PokiAvatar: View {
             .overlay(shape.strokeBorder(Tint.ring, lineWidth: 1))
     }
 }
-
-/// A dot and the status word: "● Ready".
-struct PokiStatusLine: View {
-    var status: PokiStatus
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(status.mood.dot).frame(width: 6, height: 6)
-            Text(verbatim: status.word).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}

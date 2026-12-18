@@ -2,7 +2,7 @@
 
 ## 最新发布（2026-12-18：3.1 build 1）
 - 最新版本：**PokiFreeFall 3.1 (build 1)**，tag `app-3.1-beta.1`（prerelease）。
-- 仓库 `main`：`MARKETING_VERSION = 3.1`、`CURRENT_PROJECT_VERSION = 1`，提交 `7ac110b`。
+- 该 tag 对应 `main` 提交 `7ac110b`；当前版本号只在 `native/ios-app/project-base.yml` 记录，本文不再重复。
 - GitHub Release `488129343`：`Poki-external-3.1-1.ipa`（118,897,085 B，SHA-256 `5a3a9132c1168c49c6c9bb34f7bc26db6030a48731a7c150bc3a6fe73473c7b5`）+ `SHA256SUMS`。
 - Gitee Release `1475855`：`Poki-external-3.1-1.ipa.part1`（60,000,000 B）、`.part2`（58,897,085 B）、`SHA256SUMS`；两片拼接与 GitHub IPA 逐字节一致。
 - 主要变更：DSH 互联页面 UI 改版（build 22）、手机 DSH 界面显示 DSH 卡片（插件 `cards` 事件 → `kind:card` 消息 + App「DSH 卡片」样式）、决策门覆盖修复（build 21）。
@@ -17,7 +17,7 @@
 
 ## 版本与 Release 约定
 - 已交付基线：`output/PokiFreeFall-2.0-unsigned.ipa`（2.0 build 2，保留作为已安装基线；备份 `output/PokiFreeFall-2.0-build2-unsigned.ipa`）；`output/Poki-external-2.0-3.ipa`（2.0 build 3，Release `app-2.0-beta.3`）；`output/Poki-external-2.0-4.ipa`（2.0 build 4，Release `app-2.0-beta.4`）；`output/Poki-external-2.0-5.ipa`（2.0 build 5，Release `app-2.0-beta.5`）；`output/Poki-external-2.0-6.ipa`（2.0 build 6，Release `app-2.0-beta.6`）；`output/Poki-external-2.0-7.ipa`（2.0 build 7，Release `app-2.0-beta.7`）。
-- 仓库 `main`：`native/ios-app/project-base.yml` 的 `MARKETING_VERSION = 3.0`、`CURRENT_PROJECT_VERSION = 2`。
+- 仓库 `main` 的版本唯一来源是 `native/ios-app/project-base.yml` 的 `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`（此处曾写死 3.0 / 2，已过期并删除）；IPA 名、tag 与说明标题由 `scripts/release.py` 从它派生。
 - 最新更新：Git tag `app-3.0-beta.2`（prerelease）；GitHub Release 资产：
   - `Poki-external-3.0-2.ipa`（arm64 无签名，Bundle ID `nz.zheha.pokifreefall`，3.0 (2)：OpenCode 多来源模型合并；任务日志开关与粒度；默认 iPhone 操作提示词；自定义供应商实时语音；DDI 与快捷指令项目内镜像）
   - `SHA256SUMS`（`sha256sum` 格式，列出上述 IPA）
@@ -28,24 +28,24 @@
 
 ## 发布步骤（可重复）
 1. 更新版本：修改 `native/ios-app/project-base.yml` 的 `CURRENT_PROJECT_VERSION`（以及需要时的 `MARKETING_VERSION`）。
-2. 本地 WSL 构建并打包：`wsl-build.sh sync` → `assets` → `stubcodex` → `xcodegen` → `xcodegen2` → `fixcrlf` → `launcher`（若改动了 `desktop/core` 或 `native/launcher`）→ `build3` → `package4`（新 build 时按号调整打包步骤）；产物保留在 `output/`。
+2. 本地 WSL 构建并打包：`wsl-build.sh sync` → `assets` → `stubcodex` → `xcodegen` → `xcodegen2` → `fixcrlf` → `launcher`（若改动了 `desktop/core` 或 `native/launcher`）→ `build3`；旧 `packageN` 分支只用于复现历史 build，新版本产物由 `scripts/release.py` 归档到 `output/<version>-<build>/`。
    - App 图标源：`docs/images/poki-app-icon.png`（1024×1024 RGB PNG），由 `scripts/make-assets-linux.py` 复制进 `AppIcon.appiconset`（同时生成应用内 `PokiIcon`）。
-   - 注意：x86sim 的 Linux `actool` 27.2 在生成松散图标 PNG（`AppIcon60x60@2x.png`、`AppIcon76x76@2x~ipad.png`）时，`downsampleRGBA` 解预乘多乘了一次 255，输出会变青/白（旧版纯白图标即由此产生，应用图标在真机走 `Assets.car` 的 `CFBundleIconName=AppIcon` 路径不受影响）。本地构建后用 `scripts/make-loose-icons.py` 生成正确的 120/152 PNG 并覆盖 app 包内这两个文件，再执行打包（`package4`）。
-3. 生成 `SHA256SUMS`（仅包含要发布的 IPA）：
+   - 注意：x86sim 的 Linux `actool` 27.2 在生成松散图标 PNG（`AppIcon60x60@2x.png`、`AppIcon76x76@2x~ipad.png`）时，`downsampleRGBA` 解预乘多乘了一次 255，输出会变青/白（旧版纯白图标即由此产生，应用图标在真机走 `Assets.car` 的 `CFBundleIconName=AppIcon` 路径不受影响）。本地构建后用 `scripts/make-loose-icons.py` 生成正确的 120/152 PNG 并覆盖 app 包内这两个文件，再执行打包（旧 `packageN` 分支）。
+3. 生成每版本产物（IPA 名、`SHA256SUMS`、Gitee 分片与 `release-manifest.json`）：
    ```sh
-   sha256sum Poki-external-2.0-4.ipa > SHA256SUMS
+   python scripts/release.py --version <version> --build <build> --dry-run   # 先看 manifest
+   python scripts/release.py --version <version> --build <build>
    ```
-4. 提交并推送：`git add -A && git commit -m "..." && git push origin HEAD:main`。
-5. 打标签并推送：`git tag -a app-2.0-beta.4 <commit> -m "PokiFreeFall 2.0 (build 4)" && git push origin refs/tags/app-2.0-beta.4`。
-6. 发布 Release（脚本从 `GITHUB_TOKEN` 或 `~/.dsh/github-ios.json` 读取 token，不打印）：
+   产物在 `output/<version>-<build>/`（IPA、`SHA256SUMS`、`gitee-split/`、`release-manifest.json`），不再覆盖全局 `output/SHA256SUMS`。
+4. 提交：`git add -A && git commit -m "..."`。
+5. 推送 main 与 tag（幂等：先 fetch，tag 已指向同一提交则跳过，push 带重试，绝不 force）：
    ```sh
-   python scripts/release/github-release.py publish \
-     --owner stitchcc626 --repo poki-freefall \
-     --tag app-2.0-beta.4 --title "PokiFreeFall 2.0 (build 4)" \
-     --notes-file docs/releases/app-2.0-beta.4.md --prerelease \
-     --asset ../../output/Poki-external-2.0-4.ipa --sums ../../output/SHA256SUMS
+   python scripts/release.py --stage push --push
    ```
-   仓库若仍为 private：`python scripts/release/github-release.py make-public --owner stitchcc626 --repo poki-freefall`。
+6. 发布 Release（tag、标题与文件名以 `release-manifest.json` 为准）：
+   - GitHub：上传 `Poki-external-<version>-<build>.ipa` 与 `SHA256SUMS`（说明用 `docs/releases/app-<version>-beta.<build>.md`，标记 prerelease）。
+   - Gitee：上传 `gitee-split/` 下的全部分片与 `SHA256SUMS`。
+   - 发布后把 Release 与 asset 的 id、大小写回 manifest：`python scripts/release.py --query-remote`（只读 API，需要 `GITHUB_TOKEN` / `GITEE_TOKEN`）。
 7. 验证更新检查与下载（真实 `release.rs` 逻辑）：在 WSL 运行 `desktop/core/examples/verify_update.rs`（`cargo run -p poki-setup-core --no-default-features --example verify_update`）。
 
 ## 私有仓库鉴权说明

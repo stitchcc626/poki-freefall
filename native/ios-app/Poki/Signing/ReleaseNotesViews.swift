@@ -275,7 +275,7 @@ struct ReleaseDetailPage: View {
         .settingsPage()
         .confirmationDialog(isNewer ? "Update to This Version?" : "Roll Back to This Version?",
                             isPresented: $confirming, titleVisibility: .visible) {
-            Button(isNewer ? "Update" : "Roll Back") { start() }
+            Button(LocalizedStringKey(isNewer ? "Update" : "Roll Back")) { start() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Poki will download and verify the unsigned IPA for this version, then open the share sheet. Nothing is installed automatically.")

@@ -15,7 +15,7 @@ struct UpdateFinishView: View {
                     ProgressView()
                         .controlSize(.large)
                 }
-                Text(needsReopen ? "Reopen Poki" : "Finishing the Update")
+                Text(LocalizedStringKey(needsReopen ? "Reopen Poki" : "Finishing the Update"))
                     .font(.alloRounded(.title2, .bold))
                 Text(message)
                     .font(.allo(.body))

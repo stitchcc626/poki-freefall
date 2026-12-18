@@ -204,18 +204,3 @@ struct AllAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
-
-/// A photo from the library, read for the message.
-enum RecentPhotos {
-    /// The photo itself, for the message.
-    static func data(_ asset: PHAsset) async -> Data? {
-        let options = PHImageRequestOptions()
-        options.isNetworkAccessAllowed = true
-        options.deliveryMode = .highQualityFormat
-        return await withCheckedContinuation { continuation in
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
-                continuation.resume(returning: data)
-            }
-        }
-    }
-}

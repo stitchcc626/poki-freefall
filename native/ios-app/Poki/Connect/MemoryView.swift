@@ -471,7 +471,7 @@ extension View {
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button { withAnimation { library.setLocked(item.id, !item.locked) } } label: {
-                Label(item.locked ? "Unlock" : "Lock", systemImage: item.locked ? "lock.open" : "lock.fill")
+                Label(LocalizedStringKey(item.locked ? "Unlock" : "Lock"), systemImage: item.locked ? "lock.open" : "lock.fill")
             }
             .tint(Tint.blue)
         }

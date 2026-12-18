@@ -1191,9 +1191,9 @@ struct SecurityApprovalSections: View {
             .accessibilityIdentifier("approvals.mode")
 
             Section {
-                Toggle("Approval interception (审批拦截)", isOn: Binding(get: { model.approvalMode != .off }, set: { model.approvalMode = $0 ? .confirm : .off }))
+                Toggle("Approval interception", isOn: Binding(get: { model.approvalMode != .off }, set: { model.approvalMode = $0 ? .confirm : .off }))
                     .accessibilityIdentifier("approvals.interception.toggle")
-                Toggle("Freefall Unrestricted Mode (破甲)", isOn: $freefallUnrestricted)
+                Toggle("Freefall Unrestricted Mode", isOn: $freefallUnrestricted)
                     .accessibilityIdentifier("freefall.unrestricted.toggle")
                 NavigationLink {
                     FreefallPromptEditorView()
@@ -1392,9 +1392,9 @@ struct AgentsAndRelayView: View {
                 .settingsHeader()
             } footer: {
                 Group {
-                    Text(model.relayAddress == nil
+                    Text(LocalizedStringKey(model.relayAddress == nil
                          ? "Set your relay first. Each agent gets its own MCP address on it."
-                         : "Add each agent as a remote MCP server in Claude, Codex or any MCP client.")
+                         : "Add each agent as a remote MCP server in Claude, Codex or any MCP client."))
                 }
                 .settingsFooter()
             }
@@ -1442,23 +1442,6 @@ extension View {
         }
     }
 }
-
-struct GroupedSection<Content: View>: View {
-    var title: LocalizedStringKey
-    var footer: LocalizedStringKey?
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.allo(.footnote)).foregroundStyle(Color(.secondaryLabel)).padding(.horizontal, 16)
-            VStack(spacing: 0) { content }.groupCard()
-            if let footer {
-                Text(footer).font(.allo(.footnote)).foregroundStyle(Color(.secondaryLabel)).padding(.horizontal, 16)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 struct Chevron: View {
     var body: some View { Text(verbatim: "›").font(.allo(.body, .semibold)).foregroundStyle(Color(.tertiaryLabel)) }
 }

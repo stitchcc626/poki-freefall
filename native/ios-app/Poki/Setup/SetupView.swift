@@ -130,7 +130,7 @@ private struct LoopbackPage: View {
                 if monitor.state == .checking && !localReady { ProgressView() }
             } label: {
                 Label {
-                    Text(localReady ? "Local automation ready" : headline(monitor))
+                    Text(localReady ? LocalizedStringKey(AppLocalization.text(LocalizedStringResource("Local automation ready"))) : headline(monitor))
                 } icon: {
                     if localReady {
                         Image(systemName: "iphone").foregroundStyle(.secondary)
@@ -263,7 +263,7 @@ private struct LoopbackPage: View {
             Button("Open \(choice.name)") { start(); open(choice) }
         case .snippet(let line):
             Text(verbatim: line).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-            Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
+            Button(LocalizedStringKey(copied ? "Copied" : "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc") {
                 start(); UIPasteboard.general.string = line; copied = true
             }
             .accessibilityIdentifier("loopback.copySnippet")
@@ -372,7 +372,7 @@ private struct PairingPage: View {
                     Label(AppLocalization.text(LocalizedStringResource("The phone no longer accepts this pairing: \(trouble)")), systemImage: "exclamationmark.triangle")
                 } footer: {
                     Group {
-                        Text(SetupStep.onDevicePairing ? "This happens after a restore, a reset of Location & Privacy, or when the phone forgot Poki. Pair again; the old key is replaced." : "This happens after a restore, a reset of Location & Privacy, or when the phone forgot Poki. Pair again from Poki Setup on your computer and send the new file here; the old key is replaced.")
+                        Text(LocalizedStringKey(SetupStep.onDevicePairing ? "This happens after a restore, a reset of Location & Privacy, or when the phone forgot Poki. Pair again; the old key is replaced." : "This happens after a restore, a reset of Location & Privacy, or when the phone forgot Poki. Pair again from Poki Setup on your computer and send the new file here; the old key is replaced."))
                     }
                     .settingsFooter()
                 }
@@ -546,7 +546,7 @@ struct SetupChecklist: View {
                 }
             } footer: {
                 Group {
-                    Text(model.setupReadyForUse ? "Everything Poki needs is in place." : "Poki needs every item ticked before an agent or the chat can use this iPhone. Items tick themselves when the phone can check them.")
+                    Text(LocalizedStringKey(model.setupReadyForUse ? "Everything Poki needs is in place." : "Poki needs every item ticked before an agent or the chat can use this iPhone. Items tick themselves when the phone can check them."))
                 }
                 .settingsFooter()
             }
@@ -627,7 +627,7 @@ struct SetupStepPage: View {
             } else {
             Section {
                 LabeledContent {
-                    Text(model.isDone(step) ? "Done" : "Needed").foregroundStyle(model.isDone(step) ? Color.green : Color.orange)
+                    Text(LocalizedStringKey(model.isDone(step) ? "Done" : "Needed")).foregroundStyle(model.isDone(step) ? Color.green : Color.orange)
                 } label: {
                     // "Status", not the step's name: the page's title already says it (the owner,
                     // Nov 20 2026: say each thing once).
@@ -713,7 +713,7 @@ struct SetupStepPage: View {
                     if step == .loopback && model.loopback.state == .checking && model.setup.loopback != .none {
                         Text("Checking…").foregroundStyle(.secondary)
                     } else {
-                        Text(model.stepReadyForUse(step) ? "Done" : "Needed").foregroundStyle(model.stepReadyForUse(step) ? Color.green : Color.orange)
+                        Text(LocalizedStringKey(model.stepReadyForUse(step) ? "Done" : "Needed")).foregroundStyle(model.stepReadyForUse(step) ? Color.green : Color.orange)
                     }
                 } label: {
                     // "Status", not the step's name: the page's title already says it (the owner,
