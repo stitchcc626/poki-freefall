@@ -148,7 +148,8 @@ enum ThirdPartyModels {
                      storage: PokiStorage = .live) throws {
         var cleaned = config
         cleaned.model = config.trimmedModel
-        cleaned.decisionFormat = use == .decision ? config.effectiveDecisionFormat : nil
+        // nil stays Automatic; only an explicit owner format choice is stored.
+        cleaned.decisionFormat = use == .decision ? config.decisionFormat : nil
         guard cleaned.isValid else { throw ThirdPartyModelError.invalidConfig }
         storage.defaults.set(try JSONEncoder().encode(cleaned), forKey: configKey(use))
         Keychain.delete(legacyKeyAccount(use), storage: storage)
@@ -184,7 +185,7 @@ enum ThirdPartyModels {
         let wireFormat: SystemOneDecider.Format = format == .systemOne ? .systemOne : .openai
         let host = URL(string: connection.baseURL)?.host?.lowercased()
         let headers: [String: String] = host == "opencode.ai"
-            ? ["x-opencode-session": UUID().uuidString, "User-Agent": "PokiFreeFall/2.0"] : [:]
+            ? ["x-opencode-session": UUID().uuidString, "x-opencode-client": "Poki", "User-Agent": "PokiFreeFall/2.0"] : [:]
         return SystemOneDecider(url: url, model: config.trimmedModel, token: "", format: wireFormat,
                                 tokenSource: tokenSource, headers: headers,
                                 patience: max(2.5, Double(config.timeoutMs) / 1000.0))
@@ -323,10 +324,11 @@ enum ThirdPartyModels {
         guard let config = config(for: use, storage: storage), config.isValid else {
             return AppLocalization.text("Enter a model ID first.")
         }
-        guard SharedChatConfig.current(in: storage) != nil else {
+        guard let connection = SharedChatConfig.current(in: storage) else {
             return AppLocalization.text("Choose a chat model and add its API key first.")
         }
-        if use == .decision, config.effectiveDecisionFormat != .chatCompletions {
+        let effective = DecisionEndpoint.effectiveFormat(saved: config.decisionFormat, model: config.trimmedModel, sharedBaseURL: connection.baseURL)
+        if use == .decision, effective.format != .chatCompletions {
             guard let decider = decider(for: .decision, storage: storage) else {
                 return AppLocalization.text("The shared chat Base URL cannot derive this decision endpoint.")
             }

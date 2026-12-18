@@ -30,6 +30,19 @@ final class DecisionEndpointTests: XCTestCase {
                        "https://opencode.ai/inference/systemone/v1/systemone")
     }
 
+    func testOpenCodeZenBasesNormalizeToCanonicalInferenceEndpoints() {
+        for base in ["https://opencode.ai/zen/go", "https://opencode.ai/zen/go/v1", "https://opencode.ai/zen/go/openai/v1"] {
+            XCTAssertEqual(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: base)?.absoluteString,
+                           "https://opencode.ai/inference/go/systemone/v1/systemone", base)
+            XCTAssertEqual(DecisionEndpoint.url(for: .openAIDecisions, sharedBaseURL: base)?.absoluteString,
+                           "https://opencode.ai/inference/go/openai/v1/decisions", base)
+        }
+        XCTAssertEqual(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: "https://opencode.ai/zen/v1")?.absoluteString,
+                       "https://opencode.ai/inference/systemone/v1/systemone")
+        XCTAssertEqual(DecisionEndpoint.url(for: .systemOne, sharedBaseURL: "https://opencode.ai/inference/go/v1")?.absoluteString,
+                       "https://opencode.ai/inference/go/systemone/v1/systemone")
+    }
+
     func testSuggestedFormatForOpenCodeDecisionModels() {
         for model in ["jev-1.14", "gemini-decision-1", "gpt-6-luna-decision"] {
             XCTAssertEqual(DecisionEndpoint.suggestedFormat(model: model, sharedBaseURL: "https://opencode.ai/inference/go"), .systemOne, model)

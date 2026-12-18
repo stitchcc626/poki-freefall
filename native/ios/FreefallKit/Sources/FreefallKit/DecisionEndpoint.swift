@@ -76,21 +76,33 @@ public enum DecisionEndpoint {
 
     private static func openCodeURL(format: DecisionAPIFormat, base: String, host: String, path: String) -> URL? {
         guard host == "opencode.ai" || host.hasSuffix(".opencode.ai") else { return nil }
-        let lowerPath = path.lowercased()
-        guard let marker = base.range(of: "/inference", options: .caseInsensitive) else { return nil }
-        let after = base[marker.upperBound...].lowercased()
-        guard after == "" || after.hasPrefix("/") else { return nil }
-        // Keep the original spelling/prefix up to /inference, then preserve the Go plan segment.
-        let root = String(base[..<marker.upperBound]) + (after == "/go" || after.hasPrefix("/go/") ? "/go" : "")
+        // OpenCode served Go under both /zen/go and /inference/go (and paygo under /zen or
+        // /inference). Its model metadata names the /inference endpoints as canonical, so accept
+        // every official Base URL spelling and derive the canonical typed endpoint.
+        guard let found = openCodeBase(base) else { return nil }
+        let root = found.root
         switch format {
         case .chatCompletions:
             return nil
         case .systemOne:
-            if lowerPath.hasSuffix("/systemone/v1/systemone") { return URL(string: base) }
             return URL(string: root + "/systemone/v1/systemone")
         case .openAIDecisions:
             return URL(string: root + "/openai/v1/decisions")
         }
+    }
+
+    /// Returns the canonical plan root for an OpenCode base: /inference (paygo) or
+    /// /inference/go (Go). Legacy /zen bases normalize to /inference.
+    private static func openCodeBase(_ base: String) -> (root: String, isGo: Bool)? {
+        for marker in ["/inference", "/zen"] {
+            guard let range = base.range(of: marker, options: .caseInsensitive) else { continue }
+            let after = base[range.upperBound...].lowercased()
+            guard after == "" || after.hasPrefix("/") else { continue }
+            let isGo = after == "/go" || after.hasPrefix("/go/")
+            let root = String(base[..<range.lowerBound]) + "/inference" + (isGo ? "/go" : "")
+            return (root, isGo)
+        }
+        return nil
     }
 
     private static func normalized(_ address: String) -> String {

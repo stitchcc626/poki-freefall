@@ -48,6 +48,14 @@
 - 准备更新时 `prepare(update)` 调 `release::fetch`，下载 IPA 与可选 `Poki-signing.zip`，用 Release 的 `SHA256SUMS` 校验后再签名；来源为 Gitee 时自动下载并拼接分片后再做同一校验。
 - 无 Apple 账户时可用“Update with 全能签”：`fetchUpdateForExternalSigning()` → launcher `fetch_update` → `release::latest()` + `release::fetch()` 下载并校验未签名 IPA，返回本地路径后经系统分享面板（`UIActivityViewController`）交给全能签签名安装；不修改签名状态、不要求登录。
 
+## 验证记录（2026-12-18，3.0 build 18 — jev 决策模型启用链路与 zen/go 端点修复）
+
+- 用户截图：Chat Base URL https://opencode.ai/zen/go/v1，Decisions API 配置 jev-1.14，页面推导 …/zen/go/v1/systemone。
+- 探测证据：GET /zen/go/v1/models 200，jev-1.14 api.systemone.base_url=https://opencode.ai/inference/go/systemone/v1；POST /zen/go/v1/systemone 401（有效别名）；POST /zen/go/systemone/v1/systemone 405；随机路径 404；/inference/go/systemone/v1/systemone 401。
+- 主因：QuickFixes.choice 默认 none，仅 Models › Decisions 选中才启用；Decisions API 保存不设 choice；save 强写 chatCompletions、test 用 effectiveDecisionFormat 可能误走 Chat。
+- 修复：DecisionEndpoint 将 /zen 与 /inference Base 归一化到 canonical /inference/go/systemone/v1/systemone（paygo /inference/systemone/v1/systemone）并测试 12 组变体；Decisions 页加「用于 Decisions」开关、保存自动启用、启动一次性迁移 quickFixes.thirdPartyActivationMigrated；Test 按 effectiveFormat 检查；headers 加 x-opencode-client；Decisions 页默认只留开关+模型+状态句，技术细节进折叠高级设置；链接改 Decisions/Senses Settings。
+- 验证：swiftc -parse 通过；JEV_ENDPOINT_CHECK_OK；build 18 BUILD SUCCEEDED；IPA 118,521,930 B SHA-256 11872df9…379c23；包内新标记全部存在；真实 iPhone 端需用户更新 3.0 (18) 后确认自动启用日志与 jev 调用。
+
 ## 验证记录（2026-12-18，3.0 build 17 — Settings › Models 二次简化）
 
 - 反馈：模型配置页仍过复杂。build 16 首屏同时有常用选择器、Effective Now 技术值、Auxiliary Models 链接、Local 推荐与 Providers，信息过载。

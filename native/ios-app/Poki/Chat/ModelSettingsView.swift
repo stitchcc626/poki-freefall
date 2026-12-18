@@ -75,13 +75,13 @@ struct ModelSettingsSections: View {
                 NavigationLink {
                     ThirdPartyModelSettingsView(use: .decision)
                 } label: {
-                    auxiliaryLink("Decisions API", subtitle: decisionSubtitle)
+                    auxiliaryLink("Decisions Settings", subtitle: decisionSubtitle)
                 }
                 .accessibilityIdentifier("models.thirdparty.decision")
                 NavigationLink {
                     ThirdPartyModelSettingsView(use: .senses)
                 } label: {
-                    auxiliaryLink("Senses API", subtitle: sensesSubtitle)
+                    auxiliaryLink("Senses Settings", subtitle: sensesSubtitle)
                 }
                 .accessibilityIdentifier("models.thirdparty.senses")
                 if LocalModels.recommends {

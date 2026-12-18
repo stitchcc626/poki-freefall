@@ -4,7 +4,9 @@ import SwiftUI
 
 /// Settings for the Decisions and Senses auxiliary models. Connection details are never stored
 /// here: both reuse the currently selected Chat model's provider, Base URL, API key and API style.
-/// Only the model ID, reasoning preference and (for Decisions) the format override live here.
+/// The default screen shows only the Decisions switch, the model and a plain-language status;
+/// connection details, formats, endpoints and request defaults sit under a collapsed Advanced
+/// Settings disclosure.
 struct ThirdPartyModelSettingsView: View {
     let use: ThirdPartyModelUse
 
@@ -12,6 +14,7 @@ struct ThirdPartyModelSettingsView: View {
     @State private var reasoningMode = 0
     /// nil means Automatic: the format follows the model and shared Base URL.
     @State private var formatOverride: DecisionAPIFormat?
+    @State private var showAdvanced = false
     @State private var loaded = false
     @State private var status: String?
     @State private var testing = false
@@ -26,15 +29,12 @@ struct ThirdPartyModelSettingsView: View {
     var body: some View {
         let _ = version
         Form {
-            sharedSection
-            if use == .decision {
-                effectiveSection
-            }
-            modelSection
+            primarySection
             actionSection
+            advancedSection
         }
         .settingsPage()
-        .navigationTitle(Text(verbatim: use == .decision ? AppLocalization.text("Decisions API") : AppLocalization.text("Senses API")))
+        .navigationTitle(Text(verbatim: use.title))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard !loaded else { return }
@@ -51,6 +51,11 @@ struct ThirdPartyModelSettingsView: View {
                 formatOverride = nil
             }
             loaded = true
+            // A configured Decisions API model must not sit idle just because the old two-step
+            // flow never picked it in Models > Decisions. If nothing else is chosen, enable it.
+            if use == .decision, ThirdPartyModels.isConfigured(for: .decision), QuickFixes.choice == .none {
+                QuickFixes.choice = .thirdParty
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in
             version = ModelKeys.saved
@@ -70,25 +75,184 @@ struct ThirdPartyModelSettingsView: View {
         .task { await loadModels() }
     }
 
-    // MARK: Shared Chat connection
+    // MARK: Primary: enable + model
 
-    @ViewBuilder private var sharedSection: some View {
+    @ViewBuilder private var primarySection: some View {
         Section {
-            if let connection = SharedChatConfig.current(in: .live) {
-                LabeledContent("Chat provider", value: connection.displayName)
-                LabeledContent("Chat model", value: chatModelName(connection))
-                LabeledContent("Chat Base URL", value: connection.baseURL)
-                LabeledContent("Chat API style", value: connection.apiDescription)
-            } else {
-                Text("Choose a Chat model and add its API key first.")
+            if use == .decision {
+                Toggle("用于 Decisions", isOn: decisionEnabled)
+                    .accessibilityIdentifier("thirdparty.decision.enabled")
+            }
+            Button { showingModelPicker = true } label: {
+                HStack {
+                    Text("模型")
+                    Spacer()
+                    if loadingModels {
+                        ProgressView()
+                    } else {
+                        Text(verbatim: modelName.isEmpty ? AppLocalization.text("选择模型") : modelName)
+                            .foregroundStyle(modelName.isEmpty ? Color(.secondaryLabel) : Color(.label))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            }
+            .disabled(loadingModels)
+            .accessibilityIdentifier("thirdparty.\(use.rawValue).model")
+            if let modelsProblem {
+                Text(verbatim: modelsProblem)
+                    .font(.allo(.footnote))
                     .foregroundStyle(Color(.secondaryLabel))
+                    .accessibilityIdentifier("thirdparty.\(use.rawValue).modelsProblem")
+            }
+            if use == .decision {
+                Text(verbatim: decisionStatusLine)
+                    .font(.allo(.footnote))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .accessibilityIdentifier("thirdparty.decision.statusLine")
             }
         } header: {
-            Text("Shared Chat Connection").settingsHeader()
+            Text(use.title).settingsHeader()
         } footer: {
-            Text("The provider, model, Base URL, API key and API style come from the currently selected Chat model. Switch the Chat model and these follow automatically; the API key stays in this iPhone’s Keychain and is never shown here.").settingsFooter()
+            Text(use == .decision
+                 ? AppLocalization.text("Decisions 是可选的小模型，只在 iOS 自动化需要快速判断时使用（例如控件移动或改名、判断步骤是否完成）。关闭、超时或置信不足时由 Chat 模型继续。")
+                 : AppLocalization.text("Senses 模型用于屏幕洞察与笔记；它和其他请求一样复用当前 Chat 模型的连接。"))
+                .settingsFooter()
         }
-        .accessibilityIdentifier("thirdparty.\(use.rawValue).shared")
+    }
+
+    private var decisionEnabled: Binding<Bool> {
+        Binding(get: {
+            use == .decision && QuickFixes.choice == .thirdParty && ThirdPartyModels.isConfigured(for: .decision)
+        }, set: { on in
+            guard use == .decision else { return }
+            if on {
+                guard save(announce: false) else { return }
+                QuickFixes.choice = .thirdParty
+                status = AppLocalization.text("已启用用于 Decisions。")
+            } else if QuickFixes.choice == .thirdParty {
+                QuickFixes.choice = .none
+                status = AppLocalization.text("已关闭 Decisions；iOS 自动化快速判断改由 Chat 模型处理。")
+            }
+        })
+    }
+
+    private var decisionStatusLine: String {
+        let trimmed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return AppLocalization.text("还没有可用模型：请选择模型并保存。") }
+        let saved = ThirdPartyModels.config(for: .decision)
+        if saved?.trimmedModel != trimmed { return AppLocalization.text("尚未保存：点击保存后生效。") }
+        guard ThirdPartyModels.isConfigured(for: .decision) else {
+            return AppLocalization.text("当前 Chat 连接缺少可用 API Key，暂时无法启用。")
+        }
+        if QuickFixes.choice == .thirdParty {
+            let format = AppLocalization.text("已启用：需要快速判断时先调用 %@；只有失败、超时或置信不足才回退 Chat 模型。")
+            return String(format: format, trimmed)
+        }
+        if QuickFixes.choice == .none {
+            return AppLocalization.text("未启用；保存有效模型后会自动启用。")
+        }
+        let other = QuickFixes.name ?? AppLocalization.text("其他模型")
+        let format = AppLocalization.text("未启用；当前 Decisions 使用 %@。打开开关可切换为 %@。")
+        return String(format: format, other, trimmed)
+    }
+
+    // MARK: Actions
+
+    private var actionSection: some View {
+        Section {
+            Button("Save") { _ = save(announce: true) }
+                .accessibilityIdentifier("thirdparty.\(use.rawValue).save")
+            Button(testing ? "Testing…" : "Test Connection") {
+                testing = true
+                status = nil
+                guard save(announce: false) else { testing = false; return }
+                Task {
+                    let result = await ThirdPartyModels.test(use)
+                    await MainActor.run {
+                        testing = false
+                        status = result
+                    }
+                }
+            }
+            .disabled(testing)
+            .accessibilityIdentifier("thirdparty.\(use.rawValue).test")
+            if let status {
+                Text(verbatim: status)
+                    .font(.allo(.footnote))
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .accessibilityIdentifier("thirdparty.\(use.rawValue).status")
+            }
+        }
+    }
+
+    // MARK: Advanced (collapsed by default)
+
+    private var advancedSection: some View {
+        Section {
+            DisclosureGroup(isExpanded: $showAdvanced) {
+                Button(loadingModels ? "Reading the Model List…" : "Refresh Model List") {
+                    Task { await loadModels() }
+                }
+                .disabled(loadingModels)
+                .accessibilityIdentifier("thirdparty.\(use.rawValue).refreshModels")
+                Button("Enter Model ID Manually…") {
+                    manualName = modelName
+                    manualEntry = true
+                }
+                .accessibilityIdentifier("thirdparty.\(use.rawValue).manualModel")
+                Picker("Reasoning", selection: $reasoningMode) {
+                    Text("Automatic").tag(0)
+                    Text("On").tag(1)
+                    Text("Off").tag(2)
+                }
+                .accessibilityIdentifier("thirdparty.\(use.rawValue).reasoning")
+                if use == .decision {
+                    Picker("Decision API format", selection: $formatOverride) {
+                        if suggestedFormat == nil {
+                            Text("Automatic (recommended)").tag(DecisionAPIFormat?.none)
+                        } else {
+                            Text("Automatic — System One (recommended)").tag(DecisionAPIFormat?.none)
+                        }
+                        ForEach(availableFormats, id: \.self) { format in
+                            Text(verbatim: DecisionFormatText.title(format)).tag(Optional(format))
+                        }
+                    }
+                    .accessibilityIdentifier("thirdparty.decision.format")
+                    if let connection = SharedChatConfig.current(in: .live) {
+                        Divider()
+                        technicalRow("Chat provider", value: connection.displayName)
+                        technicalRow("Chat model", value: chatModelName(connection))
+                        technicalRow("Chat Base URL", value: connection.baseURL)
+                        technicalRow("Chat API style", value: connection.apiDescription)
+                    }
+                    Divider()
+                    technicalRow("Effective format", value: effectiveSummary)
+                    technicalRow("Effective endpoint", value: effectiveEndpoint, note: effectiveEndpointNote)
+                    Text(verbatim: requestDefaultsLine)
+                        .font(.allo(.caption))
+                        .foregroundStyle(Color(.secondaryLabel))
+                        .accessibilityIdentifier("thirdparty.decision.effective")
+                    Text(formatFooter)
+                        .font(.allo(.caption))
+                        .foregroundStyle(Color(.secondaryLabel))
+                } else if let connection = SharedChatConfig.current(in: .live) {
+                    Divider()
+                    technicalRow("Chat provider", value: connection.displayName)
+                    technicalRow("Chat model", value: chatModelName(connection))
+                    technicalRow("Chat Base URL", value: connection.baseURL)
+                    technicalRow("Chat API style", value: connection.apiDescription)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("高级设置")
+                    Text("连接、格式、端点与默认值")
+                        .font(.allo(.caption))
+                        .foregroundStyle(Color(.secondaryLabel))
+                }
+            }
+            .accessibilityIdentifier("thirdparty.\(use.rawValue).advanced")
+        }
     }
 
     private func chatModelName(_ connection: SharedChatConnection) -> String {
@@ -98,37 +262,7 @@ struct ThirdPartyModelSettingsView: View {
         return connection.selectedModelID
     }
 
-    // MARK: Effective Values
-
-    private var effectiveInfo: (format: DecisionEndpoint.EffectiveFormat, endpoint: String?, note: String) {
-        let base = SharedChatConfig.current()?.baseURL ?? ""
-        let effective = DecisionEndpoint.effectiveFormat(saved: formatOverride, model: modelName, sharedBaseURL: base)
-        if effective.format == .chatCompletions {
-            return (effective, base.isEmpty ? nil : base, AppLocalization.text("Sent through the shared Chat connection using Chat Completions JSON"))
-        }
-        let url = DecisionEndpoint.url(for: effective.format, sharedBaseURL: base)?.absoluteString
-        return (effective, url, effective.isAutomatic ? AppLocalization.text("Derived automatically from the model and Chat Base URL") : AppLocalization.text("From the saved format and Chat Base URL"))
-    }
-
-    @ViewBuilder private var effectiveSection: some View {
-        let info = effectiveInfo
-        let config = ThirdPartyModels.config(for: .decision) ?? ThirdPartyModels.defaultConfig(for: .decision)
-        Section {
-            effectiveRow("Decision model", value: modelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppLocalization.text("Not set") : modelName)
-            effectiveRow("Effective format", value: DecisionFormatText.summary(format: info.format.format, automatic: info.format.isAutomatic))
-            effectiveRow("Effective endpoint", value: info.endpoint ?? AppLocalization.text("Cannot derive from the Chat Base URL"), note: info.note)
-            Text(verbatim: AppLocalization.text("Request defaults") + ": " + String(format: "%.0f s", Double(config.timeoutMs) / 1000.0) + " · " + String(format: AppLocalization.text(LocalizedStringResource("Retries: %d")), config.maxRetries) + " · " + String(format: AppLocalization.text(LocalizedStringResource("Max tokens: %d")), config.maxTokens))
-                .font(.allo(.caption))
-                .foregroundStyle(Color(.secondaryLabel))
-        } header: {
-            Text("Effective Values").settingsHeader()
-        } footer: {
-            Text("These are the values the next Decisions request uses after Save. The same model, format and endpoint are written to the app log (models / decisions); API keys are never shown.").settingsFooter()
-        }
-        .accessibilityIdentifier("thirdparty.decision.effective")
-    }
-
-    private func effectiveRow(_ title: String, value: String, note: String? = nil) -> some View {
+    private func technicalRow(_ title: String, value: String, note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(verbatim: AppLocalization.text(LocalizedStringResource(stringLiteral: title)))
@@ -138,6 +272,9 @@ struct ThirdPartyModelSettingsView: View {
                     .font(.allo(.subheadline, .medium))
                     .foregroundStyle(Color(.label))
                     .multilineTextAlignment(.trailing)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                     .textSelection(.enabled)
             }
             if let note, !note.isEmpty {
@@ -149,76 +286,36 @@ struct ThirdPartyModelSettingsView: View {
         }
     }
 
-    // MARK: Model
+    // MARK: Effective values
 
-    private var modelSection: some View {
-        Section {
-            Button { showingModelPicker = true } label: {
-                HStack {
-                    Text("Model")
-                    Spacer()
-                    if loadingModels {
-                        ProgressView()
-                    } else {
-                        Text(verbatim: modelName.isEmpty ? AppLocalization.text("Choose a Model") : modelName)
-                            .foregroundStyle(modelName.isEmpty ? Color(.secondaryLabel) : Color(.label))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-            }
-            .disabled(loadingModels || models.isEmpty)
-            .accessibilityIdentifier("thirdparty.\(use.rawValue).model")
-            if let modelsProblem {
-                Text(verbatim: modelsProblem)
-                    .font(.allo(.footnote))
-                    .foregroundStyle(Color(.secondaryLabel))
-                    .accessibilityIdentifier("thirdparty.\(use.rawValue).modelsProblem")
-            }
-            Button(loadingModels ? "Reading the Model List…" : "Refresh Model List") {
-                Task { await loadModels() }
-            }
-            .disabled(loadingModels)
-            .accessibilityIdentifier("thirdparty.\(use.rawValue).refreshModels")
-            Button("Enter Model ID Manually…") {
-                manualName = modelName
-                manualEntry = true
-            }
-            .accessibilityIdentifier("thirdparty.\(use.rawValue).manualModel")
-            Picker("Reasoning", selection: $reasoningMode) {
-                Text("Automatic").tag(0)
-                Text("On").tag(1)
-                Text("Off").tag(2)
-            }
-            .accessibilityIdentifier("thirdparty.\(use.rawValue).reasoning")
-            if use == .decision {
-                Picker("Decision API format", selection: $formatOverride) {
-                    if suggestedFormat == nil {
-                        Text("Automatic (recommended)").tag(DecisionAPIFormat?.none)
-                    } else {
-                        Text("Automatic — System One (recommended)").tag(DecisionAPIFormat?.none)
-                    }
-                    ForEach(availableFormats, id: \.self) { format in
-                        Text(verbatim: formatTitle(format)).tag(Optional(format))
-                    }
-                }
-                .accessibilityIdentifier("thirdparty.decision.format")
-            }
-        } header: {
-            Text(use == .decision ? "Decisions Model" : "Senses Model").settingsHeader()
-        } footer: {
-            Group {
-                Text("The model is chosen from the list the shared Chat connection offers. Refresh after switching the Chat model or its key; enter an ID manually only when the service offers no model list.")
-                if use == .decision {
-                    Text(formatFooter)
-                }
-            }
-            .settingsFooter()
+    private var effectiveInfo: (format: DecisionEndpoint.EffectiveFormat, endpoint: String?, note: String) {
+        let base = SharedChatConfig.current()?.baseURL ?? ""
+        let effective = DecisionEndpoint.effectiveFormat(saved: formatOverride, model: modelName, sharedBaseURL: base)
+        if effective.format == .chatCompletions {
+            return (effective, base.isEmpty ? nil : base, AppLocalization.text("Sent through the shared Chat connection using Chat Completions JSON"))
         }
+        let url = DecisionEndpoint.url(for: effective.format, sharedBaseURL: base)?.absoluteString
+        return (effective, url, effective.isAutomatic ? AppLocalization.text("Derived automatically from the model and Chat Base URL") : AppLocalization.text("From the saved format and Chat Base URL"))
     }
 
-    /// The format the model and Chat Base URL imply on their own (System One for OpenCode Go's
-    /// decision models). When present, the contradictory Chat Completions choice is not offered.
+    private var effectiveSummary: String {
+        let info = effectiveInfo
+        return DecisionFormatText.summary(format: info.format.format, automatic: info.format.isAutomatic)
+    }
+
+    private var effectiveEndpoint: String {
+        effectiveInfo.endpoint ?? AppLocalization.text("Cannot derive from the Chat Base URL")
+    }
+
+    private var effectiveEndpointNote: String {
+        effectiveInfo.note
+    }
+
+    private var requestDefaultsLine: String {
+        let config = ThirdPartyModels.config(for: .decision) ?? ThirdPartyModels.defaultConfig(for: .decision)
+        return AppLocalization.text("Request defaults") + ": " + String(format: "%.0f s", Double(config.timeoutMs) / 1000.0) + " · " + String(format: AppLocalization.text(LocalizedStringResource("Retries: %d")), config.maxRetries) + " · " + String(format: AppLocalization.text(LocalizedStringResource("Max tokens: %d")), config.maxTokens)
+    }
+
     private var suggestedFormat: DecisionAPIFormat? {
         DecisionEndpoint.suggestedFormat(model: modelName, sharedBaseURL: SharedChatConfig.current()?.baseURL ?? "")
     }
@@ -251,39 +348,6 @@ struct ThirdPartyModelSettingsView: View {
         }
     }
 
-    private func formatTitle(_ format: DecisionAPIFormat) -> String {
-        DecisionFormatText.title(format)
-    }
-
-    // MARK: Actions
-
-    private var actionSection: some View {
-        Section {
-            Button("Save") { _ = save(announce: true) }
-                .accessibilityIdentifier("thirdparty.\(use.rawValue).save")
-            Button(testing ? "Testing…" : "Test Connection") {
-                testing = true
-                status = nil
-                guard save(announce: false) else { testing = false; return }
-                Task {
-                    let result = await ThirdPartyModels.test(use)
-                    await MainActor.run {
-                        testing = false
-                        status = result
-                    }
-                }
-            }
-            .disabled(testing)
-            .accessibilityIdentifier("thirdparty.\(use.rawValue).test")
-            if let status {
-                Text(verbatim: status)
-                    .font(.allo(.footnote))
-                    .foregroundStyle(Color(.secondaryLabel))
-                    .accessibilityIdentifier("thirdparty.\(use.rawValue).status")
-            }
-        }
-    }
-
     @MainActor private func loadModels() async {
         guard !loadingModels else { return }
         loadingModels = true
@@ -313,7 +377,14 @@ struct ThirdPartyModelSettingsView: View {
         do {
             try ThirdPartyModels.save(config, for: use)
             modelName = config.trimmedModel
-            status = announce ? AppLocalization.text("Saved. Decisions and Senses reuse the Chat model’s connection for their requests.") : nil
+            if use == .decision, config.isValid, QuickFixes.choice == .none || QuickFixes.choice == .thirdParty {
+                QuickFixes.choice = .thirdParty
+                status = announce ? AppLocalization.text("已保存并用于 Decisions。") : nil
+            } else if use == .decision, announce {
+                status = AppLocalization.text("已保存。未切换当前 Decisions 模型。")
+            } else {
+                status = announce ? AppLocalization.text("已保存。") : nil
+            }
             return true
         } catch {
             status = error.localizedDescription

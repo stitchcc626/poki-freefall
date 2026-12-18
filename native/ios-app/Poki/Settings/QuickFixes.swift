@@ -113,6 +113,23 @@ enum QuickFixes {
         }
     }
 
+    private static let thirdPartyActivationMigratedKey = "quickFixes.thirdPartyActivationMigrated"
+
+    /// One-time migration: earlier builds let the Decisions API page save a model without ever
+    /// selecting it under Models > Decisions, so the model was configured but never called. If
+    /// nothing else is active, activate that saved API model once. The flag keeps an explicit Off
+    /// from being overridden again later.
+    @MainActor
+    static func migrateThirdPartyActivationIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: thirdPartyActivationMigratedKey) else { return }
+        defaults.set(true, forKey: thirdPartyActivationMigratedKey)
+        guard choice == .none, ThirdPartyModels.isConfigured(for: .decision),
+              let config = ThirdPartyModels.config(for: .decision), config.isValid else { return }
+        choice = .thirdParty
+        AppLog.shared.add("decisions", "activated saved Decisions API model \(config.trimmedModel): no decision model was selected")
+    }
+
     /// The decider PokiCore asks, read at each run: nil while the pick is Off or cannot run.
     static var decider: Decider? {
         switch choice {

@@ -9939,7 +9939,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“聊天补全”会把决策提示作为文本发送，并要求返回 JSON 答案；适用于 gpt-6-luna 等聊天模型。"
+            "value": "Chat Completions 将决策提示作为文本发送并期望 JSON 答案。适用于 gpt-6-luna 等聊天模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Completions 將決策提示作為文字傳送並期望 JSON 答案。適用於 gpt-6-luna 等聊天模型。"
           }
         }
       }
@@ -39473,13 +39479,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "感知设置"
+            "value": "Senses 设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "感知設定"
+            "value": "Senses 設定"
           }
         }
       }
@@ -63445,6 +63451,326 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他功能保持原樣。展開可查看 Voice 與 Senses 模型、目前端點與格式、自動推導的決策路由、輔助 API 頁面（Decisions 與 Senses 重用 Chat 連線）、Local 模型以及供應商/API Key 管理。"
+          }
+        }
+      }
+    },
+    "Decisions Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 設定"
+          }
+        }
+      }
+    },
+    "用于 Decisions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于 Decisions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用於 Decisions"
+          }
+        }
+      }
+    },
+    "模型": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        }
+      }
+    },
+    "选择模型": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇模型"
+          }
+        }
+      }
+    },
+    "Decisions 是可选的小模型，只在 iOS 自动化需要快速判断时使用（例如控件移动或改名、判断步骤是否完成）。关闭、超时或置信不足时由 Chat 模型继续。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 是可选的小模型，只在 iOS 自动化需要快速判断时使用（例如控件移动或改名、判断步骤是否完成）。关闭、超时或置信不足时由 Chat 模型继续。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions 是可選的小模型，只在 iOS 自動化需要快速判斷時使用（例如控制項移動或改名、判斷步驟是否完成）。關閉、逾時或信心不足時由 Chat 模型繼續。"
+          }
+        }
+      }
+    },
+    "Senses 模型用于屏幕洞察与笔记；它和其他请求一样复用当前 Chat 模型的连接。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senses 模型用于屏幕洞察与笔记；它和其他请求一样复用当前 Chat 模型的连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senses 模型用於螢幕洞察與筆記；它和其他請求一樣重用目前 Chat 模型的連線。"
+          }
+        }
+      }
+    },
+    "已启用用于 Decisions。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用用于 Decisions。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已啟用於 Decisions。"
+          }
+        }
+      }
+    },
+    "已关闭 Decisions；iOS 自动化快速判断改由 Chat 模型处理。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭 Decisions；iOS 自动化快速判断改由 Chat 模型处理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關閉 Decisions；iOS 自動化快速判斷改由 Chat 模型處理。"
+          }
+        }
+      }
+    },
+    "还没有可用模型：请选择模型并保存。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有可用模型：请选择模型并保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有可用模型：請選擇模型並儲存。"
+          }
+        }
+      }
+    },
+    "尚未保存：点击保存后生效。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未保存：点击保存后生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未儲存：點擊儲存後生效。"
+          }
+        }
+      }
+    },
+    "当前 Chat 连接缺少可用 API Key，暂时无法启用。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Chat 连接缺少可用 API Key，暂时无法启用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前 Chat 連線缺少可用 API Key，暫時無法啟用。"
+          }
+        }
+      }
+    },
+    "已启用：需要快速判断时先调用 %@；只有失败、超时或置信不足才回退 Chat 模型。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用：需要快速判断时先调用 %@；只有失败、超时或置信不足才回退 Chat 模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已啟用：需要快速判斷時先呼叫 %@；只有失敗、逾時或信心不足才回退 Chat 模型。"
+          }
+        }
+      }
+    },
+    "未启用；保存有效模型后会自动启用。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未启用；保存有效模型后会自动启用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未啟用；儲存有效模型後會自動啟用。"
+          }
+        }
+      }
+    },
+    "未启用；当前 Decisions 使用 %@。打开开关可切换为 %@。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未启用；当前 Decisions 使用 %@。打开开关可切换为 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未啟用；目前 Decisions 使用 %@。開啟開關可切換為 %@。"
+          }
+        }
+      }
+    },
+    "其他模型": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他模型"
+          }
+        }
+      }
+    },
+    "已保存并用于 Decisions。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存并用于 Decisions。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存並用於 Decisions。"
+          }
+        }
+      }
+    },
+    "已保存。未切换当前 Decisions 模型。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存。未切换当前 Decisions 模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存。未切換目前 Decisions 模型。"
+          }
+        }
+      }
+    },
+    "已保存。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存。"
+          }
+        }
+      }
+    },
+    "连接、格式、端点与默认值": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接、格式、端点与默认值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線、格式、端點與預設值"
+          }
+        }
+      }
+    },
+    "OpenCode Go bases …/inference/go, …/inference/go/v1 and …/inference/go/openai/v1 all map to https://opencode.ai/inference/go/systemone/v1/systemone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode Go 的 Base（…/inference/go、…/inference/go/v1 与 …/inference/go/openai/v1）都会映射到 https://opencode.ai/inference/go/systemone/v1/systemone。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode Go 的 Base（…/inference/go、…/inference/go/v1 與 …/inference/go/openai/v1）都會對應到 https://opencode.ai/inference/go/systemone/v1/systemone。"
           }
         }
       }

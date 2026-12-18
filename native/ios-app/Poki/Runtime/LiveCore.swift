@@ -31,6 +31,13 @@ final class LiveCore: CoreSession {
         config.bypassApprovals = { !storage.defaults.bool(forKey: FreefallMode.approvalInterceptionKey) }
         // Agents › Computers: a computer the owner turned off, or has not answered yet, is refused.
         config.computerAccess = { ComputerAccess.decision($0.id) }
+        // One-time: a Decisions API model saved before the enable switch existed should start being
+        // used when no other decision model was selected.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { QuickFixes.migrateThirdPartyActivationIfNeeded() }
+        } else {
+            Task { @MainActor in QuickFixes.migrateThirdPartyActivationIfNeeded() }
+        }
         // Read at each run, from Settings › Models › Fast Decisions: nil until a model is picked, and
         // a routine then stops where the screen differs, as it always did.
         config.decider = { QuickFixes.decider }
